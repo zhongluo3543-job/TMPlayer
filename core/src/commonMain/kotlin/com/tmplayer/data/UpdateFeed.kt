@@ -73,6 +73,7 @@ object UpdateFeed {
     private val githubLatest: String get() = "https://api.github.com/repos/$repository/releases/latest"
     private val githubReleases: String get() = "https://api.github.com/repos/$repository/releases?per_page=10"
     val releasesPage: String get() = "https://github.com/$repository/releases"
+    const val GITHUB_RELEASES = "https://api.github.com/repos/dracu-lah/TMPlayer/releases?per_page=10"
     const val RELEASES_PAGE = "https://github.com/dracu-lah/TMPlayer/releases"
 
     private val REPOSITORY_PATTERN = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
