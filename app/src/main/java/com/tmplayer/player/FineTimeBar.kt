@@ -46,11 +46,6 @@ class FineTimeBar @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : DefaultTimeBar(context, attrs, defStyleAttr) {
 
-    var onRate: ((Float?) -> Unit)? = null
-
-    private var tracker: FineScrub.Tracker? = null
-    private var lastRate: Float? = null
-
     /** The increment set from outside, for TalkBack's scroll actions; a key's step is set around it. */
     private var accessibilityIncrementMs = 0L
     private var durationMs = 0L
@@ -209,55 +204,10 @@ class FineTimeBar @JvmOverloads constructor(
         }
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled) return super.onTouchEvent(event)
-        val density = resources.displayMetrics.density
-        val middle = height / 2f
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                tracker = FineScrub.Tracker(event.x)
-                lastRate = null
-                return super.onTouchEvent(event)
-            }
-            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                val t = tracker ?: return super.onTouchEvent(event)
-                t.move(event.x, (event.y - middle) / density, BAR_DRAG_SENSITIVITY)
-                t.clamp(0f, width.toFloat())
-                if (event.actionMasked == MotionEvent.ACTION_MOVE) report(t.rate)
-                val handled = passOn(event, t.x, middle)
-                if (event.actionMasked == MotionEvent.ACTION_UP) finish()
-                return handled
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                val handled = super.onTouchEvent(event)
-                finish()
-                return handled
-            }
-        }
-        return super.onTouchEvent(event)
-    }
+    /** Use Media3's normal touch handling: finger position maps directly to the bar position. */
+    override fun onTouchEvent(event: MotionEvent): Boolean =
+        super.onTouchEvent(event)
 
-    private fun passOn(event: MotionEvent, x: Float, y: Float): Boolean {
-        val moved = MotionEvent.obtain(event)
-        moved.setLocation(x, y)
-        return try {
-            super.onTouchEvent(moved)
-        } finally {
-            moved.recycle()
-        }
-    }
-
-    private fun report(rate: Float) {
-        if (rate == lastRate) return
-        lastRate = rate
-        onRate?.invoke(rate)
-    }
-
-    private fun finish() {
-        tracker = null
-        if (lastRate != null) onRate?.invoke(null)
-        lastRate = null
-    }
 }
 
 /** Media3's DefaultTimeBar defaults, for a bar whose XML leaves one out. */
@@ -269,5 +219,3 @@ private const val MEDIA3_DRAGGED_DP = 16
 private const val ACTION_SCROLL_FORWARD = 4096
 private const val ACTION_SCROLL_BACKWARD = 8192
 
-/** A 2.5x horizontal gain makes thumb seeking cover more time per gesture; vertical fine-scrub still reduces it. */
-private const val BAR_DRAG_SENSITIVITY = 2.5f
