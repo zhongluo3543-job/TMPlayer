@@ -108,7 +108,6 @@ fun DetailListRow(
     // At a very large font the words need the room: a smaller poster, and the score above the line.
     val bigFont = LocalDensity.current.fontScale >= DetailRowSpec.BIG_FONT
     val poster = if (large) DetailRowSpec.PosterWidthLarge else if (bigFont) DetailRowSpec.PosterWidthBigFont else DetailRowSpec.PosterWidthPhone
-    val storyLines = if (large) DetailRowSpec.STORY_LINES_LARGE else DetailRowSpec.STORY_LINES_PHONE
     Row(
         modifier
             .fillMaxWidth()
@@ -133,7 +132,7 @@ fun DetailListRow(
                     // The picture's own colour behind it, so the frame holds its shape while it loads.
                     .background(Tone.surfaceHigh),
             ) { art(Modifier.fillMaxSize()) }
-            DetailRowText(facts, large, storyLines, bigFont, Modifier.weight(1f))
+            DetailRowText(facts, large, bigFont, Modifier.weight(1f))
         }
         if (onPlay != null) {
             val label = s.gridRowPlay(title = facts.title)
@@ -155,7 +154,7 @@ fun DetailListRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int, bigFont: Boolean, modifier: Modifier) {
+private fun DetailRowText(facts: DetailRowFacts, large: Boolean, bigFont: Boolean, modifier: Modifier) {
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             facts.title,
@@ -227,26 +226,6 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 facts.versions?.let { RowChip(it) }
                 facts.progressText?.let { RowChip(it, accent = !facts.watched) }
             }
-        }
-    }
-}
-
-/** Two quiet bars where the story will be, the height of [lines] lines of body text, no words. */
-@Composable
-private fun StoryPlaceholder(lines: Int) {
-    val bar = Tone.surfaceHigh
-    androidx.compose.foundation.layout.Column(
-        Modifier.fillMaxWidth().clearAndSetSemantics { },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        repeat(lines.coerceIn(1, 3)) { index ->
-            Spacer(
-                Modifier
-                    .fillMaxWidth(if (index == lines - 1) 0.6f else 1f)
-                    .height(10.dp)
-                    .clip(CircleShape)
-                    .background(bar),
-            )
         }
     }
 }
