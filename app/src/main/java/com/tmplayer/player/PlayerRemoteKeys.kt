@@ -59,13 +59,14 @@ object PlayerRemoteKeys {
     }
 
     /**
-     * A step on the focused seek bar: [jumpStepMs]'s ramp and gate, and a repeat made at [eventMs]
-     * that waited past [STALE_REPEAT_MS] to be handled is dropped (the lists' rule), so a slow stick
-     * does not keep scrubbing after the key is let go. 0 lets the repeat pass without a move.
+     * A step on the focused seek bar: exactly one percent of the current video's duration per
+     * accepted press. Held-key repeats are paced by [MIN_REPEAT_JUMP_MS], stale queued repeats are
+     * dropped, and streams with no known duration fall back to [baseMs].
      */
     fun barStepMs(repeatCount: Int, baseMs: Long, eventMs: Long, nowMs: Long, lastStepMs: Long, durationMs: Long): Long {
         if (repeatCount > 0 && nowMs - eventMs > STALE_REPEAT_MS) return 0L
-        return jumpStepMs(repeatCount, baseMs, nowMs, lastStepMs, durationMs)
+        if (repeatCount > 0 && nowMs - lastStepMs < MIN_REPEAT_JUMP_MS) return 0L
+        return if (durationMs > 0L) (durationMs / 100L).coerceAtLeast(1L) else baseMs
     }
 
     /**
