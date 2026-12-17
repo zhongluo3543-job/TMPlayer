@@ -68,16 +68,22 @@ jobs:
           fi
 
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          # API 37 is currently published on the Android SDK preview channel.
+          # Android 17 / API 37 is published as android-37.0 (not android-37).
           "$SDKMANAGER" --channel=3 --install \
-            "platforms;android-37" \
+            "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "ndk;25.2.9519653" \
             "cmake;3.22.1"
 
+          # AGP resolves compileSdk = 37 using the legacy android-37 directory name.
+          # Keep the official android-37.0 package intact and provide that expected alias.
+          if [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+
           if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
-            echo "::error::Android API 37 platform was not installed. Available platform packages:"
-            "$SDKMANAGER" --list --channel=3 | grep -E 'platforms;android-[0-9]+' | tail -n 20 || true
+            echo "::error::Android API 37.0 platform was not installed. Available platform packages:"
+            "$SDKMANAGER" --list --channel=3 | grep -E 'platforms;android-37(\\.0)?' || true
             exit 1
           fi
 
