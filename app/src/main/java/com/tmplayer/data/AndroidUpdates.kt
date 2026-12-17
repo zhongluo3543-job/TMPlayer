@@ -14,6 +14,7 @@ import java.io.File
 fun Updates.configureForAndroid(context: Context) {
     val abis = Build.SUPPORTED_ABIS.orEmpty().toList()
     val app = context.applicationContext
+    UpdateSourceStore.load(app)
     configure(
         installedVersion = BuildConfig.VERSION_NAME,
         abis = abis,
@@ -106,3 +107,33 @@ fun Updates.unknownSourcesIntent(context: Context): Intent =
         // Android 7 and older keep the one global switch on the security page.
         Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+
+
+/**
+ * The Android install's update repository. An empty value means the built-in upstream source;
+ * a custom value is stored as owner/repository and is used for both release checks and APK links.
+ */
+object UpdateSourceStore {
+    private const val PREFERENCES = "tmplayer_update_source"
+    private const val KEY_REPOSITORY = "github_repository"
+
+    fun current(context: Context): String =
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getString(KEY_REPOSITORY, "").orEmpty()
+
+    fun load(context: Context) {
+        UpdateFeed.repositoryOverride = current(context).takeIf(String::isNotBlank)
+    }
+
+    /** Returns false without changing the saved source when the address is not a GitHub repo. */
+    fun save(context: Context, address: String): Boolean {
+        val cleaned = address.trim()
+        val repository = if (cleaned.isEmpty()) null else UpdateFeed.repositoryFromAddress(cleaned) ?: return false
+        val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        preferences.edit().apply {
+            if (repository == null) remove(KEY_REPOSITORY) else putString(KEY_REPOSITORY, repository)
+        }.apply()
+        UpdateFeed.repositoryOverride = repository
+        return true
+    }
+}
