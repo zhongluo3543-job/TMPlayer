@@ -1,8 +1,5 @@
 name: Style
 
-# The house style check, on every push and pull request whatever it touches. Split out of CI so a
-# site or docs only change, which skips the full build, is still checked: those are exactly the
-# files where a pasted dash turns up. It needs no JDK and finishes in seconds.
 on:
   push:
     branches: [main]
@@ -10,7 +7,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Read only, whatever the repository default becomes.
 permissions:
   contents: read
 
@@ -18,16 +14,9 @@ jobs:
   dashes:
     name: No em or en dashes
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # House style: no em or en dashes in tracked files. They are awkward to type consistently
-      # and they arrive invisibly on copy-paste, so the build rejects them rather than leaving it
-      # to review. Use a comma, a colon or two sentences.
       - name: Check tracked files
-        # The codepoints are written as escapes rather than as the characters themselves, so
-        # this check does not match its own source and report a false positive.
         run: |
           if git ls-files -z -- . ':(glob,exclude)**/fonts/licenses/**' | xargs -0 grep -InIP '[\x{2012}-\x{2015}]'; then
             echo "::error::Found an em or en dash. Replace it with ordinary punctuation."
@@ -35,18 +24,53 @@ jobs:
           fi
           echo "Clean: no em or en dashes in tracked files."
 
-  site:
-    name: Site builds, and its translations and links are consistent
+  changes:
+    name: Detect site changes
     runs-on: ubuntu-latest
-
+    outputs:
+      site_changed: ${{ steps.filter.outputs.site_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Check whether site files changed
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "site_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-      # tmplayer.org is an Astro site in site/ (site/README.md). Vercel builds it from the
-      # same commit; this builds it first, so a page that does not compile, a catalog key nothing
-      # uses or a page using a key en.json lacks, a translation that lost a {placeholder}, or a
-      # broken internal link fails here rather than on the live site. pnpm and Node come from
-      # site/package.json (packageManager, engines).
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
+              echo "site_changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            RANGE="$BEFORE $SHA"
+          else
+            git fetch --no-tags origin "$BASE_REF"
+            RANGE="origin/$BASE_REF...$SHA"
+          fi
+
+          if git diff --name-only $RANGE -- site/ scripts/site-i18n-check.py scripts/site-links.py | grep -q .; then
+            echo "site_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "site_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  site:
+    name: Site builds, translations and links
+    needs: changes
+    if: needs.changes.outputs.site_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: site/package.json
