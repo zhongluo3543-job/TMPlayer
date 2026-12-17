@@ -771,7 +771,7 @@ class PlayerLaunchPrefs internal constructor(
                 autoplayNext = prefs[AUTOPLAY_NEXT] ?: true,
                 keepRepeat = prefs[KEEP_REPEAT] ?: false,
                 downloadBeforePlaying = prefs[DOWNLOAD_FIRST] ?: false,
-                lowStorageMode = prefs[LOW_STORAGE_MODE] ?: true,
+                lowStorageMode = prefs[LOW_STORAGE_MODE] ?: false,
                 mobileData = mobileDataOf(prefs),
                 saveMobileData = prefs[SAVE_MOBILE_DATA] ?: false,
                 resumeRewindMs = ResumeRewind.sanitise(prefs[RESUME_REWIND]),
@@ -1632,7 +1632,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Off until chosen, except that a fresh install's first sign in screen turns it on ([armSetup]):
      * an install updated from before keeps off, so an update changes nothing for it.
      */
-    val lowStorageMode: Flow<Boolean> = read { it[LOW_STORAGE_MODE] ?: true }
+    val lowStorageMode: Flow<Boolean> = read { it[LOW_STORAGE_MODE] ?: false }
 
     suspend fun setLowStorageMode(value: Boolean) {
         prefs.edit { it[LOW_STORAGE_MODE] = value }
@@ -1754,7 +1754,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The settings a [Recommendation] is about, as they are now. */
     val lightSettings: Flow<LightSettings> = read {
         LightSettings(
-            lowStorageMode = it[LOW_STORAGE_MODE] ?: true,
+            lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
             seekThumbnails = it[TRICKPLAY] ?: true,
             lighterPictures = it[LIGHTER_PICTURES] ?: false,
             reduceMotion = it[REDUCE_MOTION] ?: false,
