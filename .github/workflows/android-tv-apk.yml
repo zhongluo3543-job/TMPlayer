@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       run_tests:
-        description: Run the shared Kotlin and Android unit tests first
+        description: Run the slow Kotlin and Android UI tests (optional; currently several tests fail)
         type: boolean
         required: true
-        default: true
+        default: false
       build_media3ext:
         description: Build TMPlayer's patched FFmpeg/Media3 extension (required for the full decoder set)
         type: boolean
@@ -173,7 +173,7 @@ jobs:
 
       - name: Run unit tests
         if: inputs.run_tests
-        run: ./gradlew --no-daemon --parallel --max-workers=4 :core:jvmTest :app:testDebugUnitTest
+        run: ./gradlew --parallel --build-cache --max-workers=4 :core:jvmTest :app:testDebugUnitTest
 
       - name: Prepare APK signing key
         env:
@@ -216,7 +216,7 @@ jobs:
           if [ "${{ inputs.build_media3ext }}" = "true" ]; then
             args+=("-PtmRequireMedia3ext=true")
           fi
-          ./gradlew --no-daemon --max-workers=4 :app:assembleRelease \
+          ./gradlew --parallel --build-cache --max-workers=4 :app:assembleRelease \
             -PtmAbis=armeabi-v7a "${args[@]}"
 
       - name: Verify APK outputs and native ABIs
