@@ -46,14 +46,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nasm meson ninja-build pkg-config
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          # API 37 is not present in the stable SDK channel on all hosted runners.
-          # Install it from the preview/canary-inclusive channel; keep pinned toolchains stable.
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install --channel=3 "platforms;android-37"
+          # Android 17 is published as android-37.0, not android-37.
+          # AGP resolves compileSdk = 37 via the canonical android-37 directory,
+          # so install the real package and add the compatibility alias it expects.
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "ndk;25.2.9519653" \
             "cmake;3.22.1"
-          test -d "$ANDROID_HOME/platforms/android-37"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          test -f "$ANDROID_HOME/platforms/android-37/source.properties"
 
       - name: Configure Telegram and optional metadata credentials
         env:
