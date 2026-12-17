@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Left and Right on the focused seek bar move by 1% of the video's duration per accepted press. */
+/** Remote arrows scrub continuously while held and commit once as soon as the key is released. */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -60,6 +60,11 @@ class FineTimeBarKeysTest {
         bar.onKeyDown(keyCode, KeyEvent(down, eventTime, KeyEvent.ACTION_DOWN, keyCode, repeat))
     }
 
+    private fun release(keyCode: Int) {
+        val now = SystemClock.uptimeMillis()
+        bar.onKeyUp(keyCode, KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
     private fun hold(keyCode: Int, repeats: Int, everyMs: Long = 50) {
         val down = SystemClock.uptimeMillis()
         for (repeat in 0 until repeats) {
@@ -79,8 +84,8 @@ class FineTimeBarKeysTest {
         assertEquals(start + onePercent, moves.last())
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals(start, moves.last())
-        idle(1_500)
-        assertEquals(listOf(start), commits)
+        release(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals("release commits the scrub once", listOf(start), commits)
     }
 
     @Test
@@ -89,8 +94,8 @@ class FineTimeBarKeysTest {
         load(duration, 0)
         hold(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 10)
         assertTrue("nothing commits while held", commits.isEmpty())
-        idle(1_500)
-        assertEquals(1, commits.size)
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("release commits exactly once", 1, commits.size)
         // 50 ms repeats are accepted every 150 ms; each accepted repeat is one percent.
         assertEquals(duration / 100 * 4, commits.single())
     }
@@ -106,7 +111,7 @@ class FineTimeBarKeysTest {
         // A repeat created 300 ms ago is stale and must not move the seek target.
         bar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(down, now - 300, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1))
         assertEquals(listOf(duration / 100), moves)
-        idle(1_500)
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(duration / 100), commits)
     }
 
@@ -115,13 +120,14 @@ class FineTimeBarKeysTest {
         load(0, 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(PlayerRemoteKeys.TV_JUMP_MS), moves)
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
     @Test
     fun `TalkBack scroll remains ten seconds and does not change the one percent key step`() {
         load(120 * 60_000L, 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        idle(1_500)
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
         commits.clear()
         bar.setPosition(72_000L)
         assertTrue(bar.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
@@ -129,7 +135,7 @@ class FineTimeBarKeysTest {
         commits.clear()
         bar.setPosition(0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        idle(1_500)
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(72_000L), commits)
     }
 
