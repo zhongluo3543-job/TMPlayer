@@ -130,11 +130,18 @@ object LowStorageWindow {
     data class Request(val limit: Long, val deleteFirst: Boolean, val ranges: List<Range>)
 
     /**
-     * The window for a device with [freeBytes] free: [WINDOW_BYTES], less on a nearly full disk,
-     * leaving [headroomBytes] (the room check's headroom) and the back buffer alone.
+     * The window for a device with [freeBytes] free: no larger than [configuredWindowBytes],
+     * less on a nearly full disk, leaving [headroomBytes] and the back buffer alone.
+     * [configuredWindowBytes] defaults to the original 200 MiB budget.
      */
-    fun windowBytes(freeBytes: Long, headroomBytes: Long): Long =
-        (freeBytes - headroomBytes - BACK_BYTES).coerceIn(MIN_WINDOW_BYTES, WINDOW_BYTES)
+    fun windowBytes(
+        freeBytes: Long,
+        headroomBytes: Long,
+        configuredWindowBytes: Long = WINDOW_BYTES,
+    ): Long = (freeBytes - headroomBytes - BACK_BYTES).coerceIn(
+        MIN_WINDOW_BYTES,
+        configuredWindowBytes.coerceAtLeast(MIN_WINDOW_BYTES),
+    )
 
     /**
      * The room a stream of [remainingBytes] needs in this mode: the window and its back buffer,

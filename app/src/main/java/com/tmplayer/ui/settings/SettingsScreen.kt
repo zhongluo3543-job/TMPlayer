@@ -467,6 +467,7 @@ fun SettingsScreen(
     val cached by settings.cachedVideos.collectAsStateWithLifecycle(initialValue = emptyList())
     val downloadFirst by settings.downloadBeforePlaying.collectAsStateWithLifecycle(initialValue = false)
     val lowStorage by settings.lowStorageMode.collectAsStateWithLifecycle(initialValue = false)
+    val lowStorageWindowMb by settings.lowStorageWindowMb.collectAsStateWithLifecycle(initialValue = 200)
     val removeAfterWatching by settings.removeAfterWatching.collectAsStateWithLifecycle(initialValue = false)
     val autoplayNext by settings.autoplayNext.collectAsStateWithLifecycle(initialValue = true)
     val playChatOrder by settings.playChatOrder.collectAsStateWithLifecycle(initialValue = false)
@@ -2426,6 +2427,25 @@ fun SettingsScreen(
                         onPick = { scope.launch { settings.setLowStorageMode(it) } },
                         modifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Storage)),
                     )
+                }
+                if (lowStorage) {
+                    item {
+                        val sizes = listOf(64, 96, 128, 160, 200, 256, 320, 384, 512)
+                        val selected = sizes.indexOf(lowStorageWindowMb).coerceAtLeast(0)
+                        StepperRow(
+                            title = s.settingsStreamSave,
+                            subtitle = s.settingsStreamSaveDetail,
+                            value = "$lowStorageWindowMb MB",
+                            icon = TmIcons.Archive,
+                            canDecrease = selected > 0,
+                            canIncrease = selected < sizes.lastIndex,
+                            onStep = { direction ->
+                                val next = sizes[(selected + direction).coerceIn(0, sizes.lastIndex)]
+                                scope.launch { settings.setLowStorageWindowMb(next) }
+                            },
+                            onWrap = { scope.launch { settings.setLowStorageWindowMb(sizes.first()) } },
+                        )
+                    }
                 }
                 // Download the whole video first (moved from Playback by U20): with the other rows that
                 // decide whether a video streams or comes down first.

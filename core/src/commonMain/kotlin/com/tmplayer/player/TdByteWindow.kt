@@ -40,6 +40,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
 
 internal sealed interface TdCallResult<out T> {
     val valueOrNull: T? get() = (this as? Ok<T>)?.value
@@ -214,6 +215,13 @@ class TdByteWindow internal constructor(
         @Volatile
         var downloading = false
 
+        /** True only when this playback session, rather than OfflineDownloads, requested a fetch. */
+        @Volatile
+        var playbackDownloadRequested = false
+
+        @Volatile
+        var destroyed = false
+
         @Volatile
         var downloadedTotal = 0L
 
@@ -300,8 +308,11 @@ class TdByteWindow internal constructor(
             get() = updates.isActive
 
         fun destroy() {
+            if (destroyed) return
+            destroyed = true
             expiryJob?.cancel()
             expiryJob = null
+            if (playbackDownloadRequested) cancelPlaybackDownloadWhenUnused(this)
             scope.cancel()
             closeHandle()
             window = Window.EMPTY
@@ -607,8 +618,10 @@ class TdByteWindow internal constructor(
                 val from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
                 nudges++
                 Logger.i(TAG, "No bytes at $target of file $fileId; asking again from $from ($nudges)")
-                if (!OfflineDownloads.isDownloading(fileId)) {
-                    calls.cancelDownloadFile(fileId, onlyIfPending = false)
+                fileOperationLock(fileId).withLock {
+                    if (!OfflineDownloads.isDownloading(fileId)) {
+                        calls.cancelDownloadFile(fileId, onlyIfPending = false)
+                    }
                 }
                 requestDownloadFrom(from)
                 nudgeAt = System.nanoTime() + NUDGE_AFTER_MS * 1_000_000
@@ -693,14 +706,21 @@ class TdByteWindow internal constructor(
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
-        val result = s.calls.downloadFile(
-            fileId = s.fileId,
-            priority = PLAYBACK_PRIORITY,
-            offset = offset,
-            limit = bounded?.limit ?: saving ?: 0L,
-            synchronous = false,
-        )
+        val wasUserDownload = OfflineDownloads.isDownloading(s.fileId)
+        if (!wasUserDownload) s.playbackDownloadRequested = true
+        val result = fileOperationLock(s.fileId).withLock {
+            if (s.destroyed || s.deleting || !OwnedSessions.mayAct(s.owner)) null else {
+                s.calls.downloadFile(
+                    fileId = s.fileId,
+                    priority = PLAYBACK_PRIORITY,
+                    offset = offset,
+                    limit = bounded?.limit ?: saving ?: 0L,
+                    synchronous = false,
+                )
+            }
+        } ?: return
         val error = result.errorMessage
+        if (error != null && !s.destroyed) s.playbackDownloadRequested = false
         if (error != null) throw IOException(Failures.humanise(error))
         if (bounded?.deleteFirst == true) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
     }
@@ -1088,10 +1108,12 @@ class TdByteWindow internal constructor(
         }
         try {
             Logger.i(TAG, "Low storage: deleting file ${s.fileId} to restart at $offset")
-            FreshDelete.run(
-                cancel = { if (!OfflineDownloads.isDownloading(s.fileId)) s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false) },
-                delete = { s.calls.deleteFile(s.fileId) },
-            )
+            fileOperationLock(s.fileId).withLock {
+                FreshDelete.run(
+                    cancel = { if (!OfflineDownloads.isDownloading(s.fileId)) s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false) },
+                    delete = { s.calls.deleteFile(s.fileId) },
+                )
+            }
         } finally {
             s.deleting = false
         }
@@ -1125,6 +1147,26 @@ class TdByteWindow internal constructor(
         private val playheads = LinkedHashMap<PlayheadKey, Playhead>()
         private val warmLock = Any()
         private var warmSession: FileSession? = null
+        private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val fileOperationLocks = ConcurrentHashMap<Int, Mutex>()
+
+        private fun fileOperationLock(fileId: Int): Mutex =
+            fileOperationLocks.computeIfAbsent(fileId) { Mutex() }
+
+        /** Cancel only a playback-owned request, and only after no reader has reopened the file. */
+        private fun cancelPlaybackDownloadWhenUnused(session: FileSession) {
+            cleanupScope.launch {
+                fileOperationLock(session.fileId).withLock {
+                    if (!isStreaming(session.fileId) && !OfflineDownloads.isDownloading(session.fileId)) {
+                        runCatching {
+                            session.calls.cancelDownloadFile(session.fileId, onlyIfPending = false)
+                        }.onFailure { error ->
+                            Logger.i(TAG, "File ${session.fileId}: playback download cleanup failed: ${error.message}")
+                        }
+                    }
+                }
+            }
+        }
 
         init {
             Accounts.onSwitch { purgeWarmState() }

@@ -38,6 +38,15 @@ class LowStorageIndexTest {
     }
 
     @Test
+    fun `the configured window respects the selected budget and available disk space`() {
+        assertEquals(64 * mb, LowStorageWindow.windowBytes(2_000 * mb, 100 * mb, 64 * mb))
+        assertEquals(384 * mb, LowStorageWindow.windowBytes(2_000 * mb, 100 * mb, 384 * mb))
+        assertEquals(100 * mb,
+            LowStorageWindow.windowBytes(202 * mb, 100 * mb, 512 * mb))
+        assertEquals(LowStorageWindow.WINDOW_BYTES, LowStorageWindow.windowBytes(2_000 * mb, 100 * mb))
+    }
+
+    @Test
     fun `the old rule deletes the head for a 12 MB index`() {
         // What HX79 saw, kept as the reason for the fix: the index unknown, its read is a seek.
         val ranges = headPlayedBefore(indexStart = -1)

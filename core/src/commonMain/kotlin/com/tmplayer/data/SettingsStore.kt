@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -111,6 +112,7 @@ private val REMOVE_AFTER_WATCHING = booleanPreferencesKey("remove_after_watching
 // Smart downloads (WP-83): the shows that keep their next episodes, `chatId|showKey` a line.
 private val KEEP_NEXT_SHOWS = stringPreferencesKey("keep_next_shows")
 private val LOW_STORAGE_MODE = booleanPreferencesKey("low_storage_mode")
+private val LOW_STORAGE_WINDOW_MB = intPreferencesKey("low_storage_window_mb")
 // Android's chosen place for downloads (HX26): an absolute path to a volume's app-specific
 // folder, or blank for the default, internal storage. Left out of backups; see
 // BackupCoverageTest for why a path to this device's disk cannot travel to another one.
@@ -1635,6 +1637,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setLowStorageMode(value: Boolean) {
         prefs.edit { it[LOW_STORAGE_MODE] = value }
     }
+
+    /** Rolling stream cache budget in MiB; defaults to the former 200 MiB window. */
+    val lowStorageWindowMb: Flow<Int> = read { (it[LOW_STORAGE_WINDOW_MB] ?: 200).coerceIn(64, 512) }
+
+    suspend fun setLowStorageWindowMb(value: Int) {
+        prefs.edit { it[LOW_STORAGE_WINDOW_MB] = value.coerceIn(64, 512) }
+    }
+
+    suspend fun lowStorageWindowMbNow(): Int =
+        (prefs.data.first()[LOW_STORAGE_WINDOW_MB] ?: 200).coerceIn(64, 512)
 
     /** Read once at the start of playback, where a flow that has not emitted yet would lie. */
     suspend fun lowStorageModeNow(): Boolean = playerLaunchPrefs().lowStorageMode
