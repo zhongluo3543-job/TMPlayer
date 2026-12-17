@@ -36,6 +36,7 @@ class UpdateFeedTest {
 
     @After
     fun reset() {
+        UpdateFeed.repositoryOverride = null
         Updates.fetch = { UpdateFeed.latest("test") }
         Updates.configure(installedVersion = "0")
         Updates.dismiss()
@@ -70,6 +71,29 @@ class UpdateFeedTest {
         val r = UpdateFeed.parseGitHub(github)!!
         assertTrue(r.assets.isEmpty())
         assertNull(r.checksumsUrl)
+    }
+
+    @Test
+    fun `accepts only GitHub repository update source addresses`() {
+        assertEquals("someone/TMPlayer", UpdateFeed.repositoryFromAddress("someone/TMPlayer"))
+        assertEquals("someone/TMPlayer", UpdateFeed.repositoryFromAddress("https://github.com/someone/TMPlayer/releases"))
+        assertEquals("someone/TMPlayer", UpdateFeed.repositoryFromAddress("https://api.github.com/repos/someone/TMPlayer/releases/latest"))
+        assertNull(UpdateFeed.repositoryFromAddress("http://github.com/someone/TMPlayer"))
+        assertNull(UpdateFeed.repositoryFromAddress("https://example.com/someone/TMPlayer"))
+        assertNull(UpdateFeed.repositoryFromAddress("https://github.com/"))
+    }
+
+    @Test
+    fun `a custom repository bypasses the built in feed and is used for release checks`() {
+        UpdateFeed.repositoryOverride = "my-account/my-player"
+        val asked = mutableListOf<String>()
+        val release = UpdateFeed.latest("test") { url, _ ->
+            asked += url
+            UpdateFeed.Answer(200, """{"tag_name":"v2.1.0","html_url":"https://github.com/my-account/my-player/releases/tag/v2.1.0"}""")
+        }
+        assertEquals("2.1.0", release.version)
+        assertEquals(listOf("https://api.github.com/repos/my-account/my-player/releases/latest"), asked)
+        assertEquals("https://github.com/my-account/my-player/releases", UpdateFeed.releasesPage)
     }
 
     @Test
