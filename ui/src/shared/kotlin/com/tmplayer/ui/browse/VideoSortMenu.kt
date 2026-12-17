@@ -107,6 +107,7 @@ fun videoFiltersLabel(filter: VideoFilter, facets: VideoFacets, s: Messages): St
 /** A layout's name in the menu. */
 fun videoLayoutLabel(layout: com.tmplayer.data.VideoLayout, s: Messages): String = when (layout) {
     com.tmplayer.data.VideoLayout.Posters -> s.gridLayoutPosters
+    com.tmplayer.data.VideoLayout.WidePosters -> "${s.gridLayoutPosters} · 16:9"
     com.tmplayer.data.VideoLayout.Details -> s.gridLayoutDetails
 }
 

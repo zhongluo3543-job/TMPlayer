@@ -400,6 +400,7 @@ fun MediaGridScreen(
     // Posters or detail rows, one setting for the device (Sort and filter menu, Layout).
     val layout by recentStore.videoLayout.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoLayout.DEFAULT)
     val rows = layout == com.tmplayer.data.VideoLayout.Details
+    val widePosters = layout == com.tmplayer.data.VideoLayout.WidePosters
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsStateWithLifecycle()
     var sorting by remember { mutableStateOf(false) }
     // Which of the chat's videos are listed (see VideoFilter), remembered per chat beside its order.
@@ -734,8 +735,10 @@ fun MediaGridScreen(
             val landscape = maxWidth > maxHeight
             // The Details layout is one count of rows across for posters and wide cards alike.
             val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
-            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
             val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
+            // Wide posters use the same 16:9 column width as ordinary videos; portrait posters
+            // keep their denser, narrower grid.
+            val posterColumns = if (rows) rowColumns else if (widePosters) wideColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
             // times over (720p, 1080p, HEVC) is one tile led by the copy the viewer already
@@ -1073,7 +1076,7 @@ fun MediaGridScreen(
                                                 openSeries.open(shelved.series)
                                             },
                                             dense = dense,
-                                            poster = true,
+                                            poster = !widePosters,
                                             onFocused = {
                                                 standingOn = shelved.series.cover
                                                 if (lastTile.value?.key != shelved.key) lastTile.value = OptionsTarget(shelved.key, shelved.series.title, null, shelved.series)
@@ -1096,7 +1099,7 @@ fun MediaGridScreen(
                                         ],
                                         finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                                         dense = dense,
-                                        poster = shelved.key in posterKeys,
+                                        poster = shelved.key in posterKeys && !widePosters,
                                         selected = if (selecting) selected.containsKey(item.id) else null,
                                         onClick = {
                                             tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))

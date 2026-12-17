@@ -9,6 +9,8 @@ package com.tmplayer.data
  */
 enum class VideoLayout {
     Posters,
+    /** A grid with 16:9 artwork, including films and shows that normally use portrait posters. */
+    WidePosters,
     Details,
     ;
 
