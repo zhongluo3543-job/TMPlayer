@@ -41,12 +41,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Install Android SDK, NDK and native build tools
+      - name: Verify preinstalled Android SDK and native build tools
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          # Self-hosted runners can use different SDK locations and sudo policies.
+          # Use the machine-wide SDK installed by the administrator. This step only
+          # verifies dependencies; it never installs packages or mutates the SDK.
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -z "$SDK_ROOT" ]; then
             for candidate in "$HOME/Android/Sdk" "$HOME/android-sdk" /opt/android-sdk /usr/local/lib/android/sdk; do
@@ -54,103 +55,38 @@ jobs:
             done
           fi
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
-            echo "::error::Android SDK not found. Set ANDROID_HOME or ANDROID_SDK_ROOT for the self-hosted runner."
+            echo "::error::Android SDK not found. Install it on the runner and set ANDROID_HOME."
             exit 1
           fi
           SDK_ROOT="$(realpath "$SDK_ROOT")"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-          SDKMANAGER=""
-          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          else
-            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -perm -u+x 2>/dev/null | sort -V | tail -n 1 || true)"
-          fi
-          if [ -z "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager not found under $SDK_ROOT/cmdline-tools. Install Android command-line tools on the runner."
-            exit 1
-          fi
-
-          # Install host tools in the runner's workspace. This runner account has no
-          # passwordless sudo, so never attempt a system-wide apt install.
-          TOOLS_ROOT="$RUNNER_TEMP/tmplayer-host-tools"
-          BIN="$TOOLS_ROOT/bin"
-          EXTRACTED="$TOOLS_ROOT/extracted"
-          DEBS="$TOOLS_ROOT/debs"
-          mkdir -p "$BIN" "$EXTRACTED" "$DEBS" \
-            "$TOOLS_ROOT/apt/lists/partial" "$TOOLS_ROOT/apt/cache/archives/partial"
-
-          if ! command -v meson >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1; then
-            # Some self-hosted Ubuntu images ship Python without ensurepip/python3-venv.
-            # Bootstrap pip into an isolated temporary directory; do not modify system Python.
-            PIP_ROOT="$TOOLS_ROOT/pip"
-            PYTHON_ROOT="$TOOLS_ROOT/python"
-            mkdir -p "$PIP_ROOT" "$PYTHON_ROOT"
-            curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$TOOLS_ROOT/get-pip.py"
-            python3 "$TOOLS_ROOT/get-pip.py" --disable-pip-version-check --no-warn-script-location --target "$PIP_ROOT"
-            PYTHONPATH="$PIP_ROOT" python3 -m pip install --disable-pip-version-check --no-warn-script-location --target "$PYTHON_ROOT" meson ninja
-            echo "$PYTHON_ROOT/bin" >> "$GITHUB_PATH"
-            echo "PYTHONPATH=$PYTHON_ROOT" >> "$GITHUB_ENV"
-            export PYTHONPATH="$PYTHON_ROOT"
-            export PATH="$PYTHON_ROOT/bin:$PATH"
-          fi
-
-          if ! command -v nasm >/dev/null 2>&1 || ! command -v pkg-config >/dev/null 2>&1; then
-            APT_OPTS=(-o "Dir::State::lists=$TOOLS_ROOT/apt/lists" -o "Dir::Cache=$TOOLS_ROOT/apt/cache")
-            apt-get "${APT_OPTS[@]}" update
-            (
-              cd "$DEBS"
-              apt-get "${APT_OPTS[@]}" download nasm pkgconf libpkgconf3
-            )
-            for deb in "$DEBS"/*.deb; do
-              dpkg-deb -x "$deb" "$EXTRACTED"
-            done
-            if ! command -v nasm >/dev/null 2>&1; then
-              install -m 0755 "$EXTRACTED/usr/bin/nasm" "$BIN/nasm"
-            fi
-            if ! command -v pkg-config >/dev/null 2>&1; then
-              install -m 0755 "$EXTRACTED/usr/bin/pkgconf" "$BIN/pkgconf"
-              ln -sf pkgconf "$BIN/pkg-config"
-              PKGCONF_LIB="$(find "$EXTRACTED" -type f -name 'libpkgconf.so*' -printf '%h\n' | sort -u | paste -sd: -)"
-              if [ -n "$PKGCONF_LIB" ]; then
-                echo "LD_LIBRARY_PATH=$PKGCONF_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-                export LD_LIBRARY_PATH="$PKGCONF_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-              fi
-            fi
-            echo "$BIN" >> "$GITHUB_PATH"
-            export PATH="$BIN:$PATH"
-          fi
-
-          for tool in nasm meson ninja pkg-config; do
+          for tool in java gcc g++ make cmake git curl patch nasm meson ninja pkg-config python3; do
             if ! command -v "$tool" >/dev/null 2>&1; then
-              echo "::error::Could not provision required host tool '$tool' without root access."
+              echo "::error::Required preinstalled tool '$tool' is not available to the runner service user."
               exit 1
             fi
-            "$tool" --version >/dev/null
           done
 
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
-            "platforms;android-37.0" \
-            "build-tools;36.0.0" \
-            "ndk;25.2.9519653" \
-            "cmake;3.22.1"
+          java -version
+          meson --version
+          ninja --version
+          nasm -version
+          pkg-config --version
 
-          # AGP resolves compileSdk 37 through android-37. Keep the canonical alias
-          # only when the SDK manager installed the versioned android-37.0 directory.
+          test -f "$SDK_ROOT/platforms/android-37.0/android.jar"
+          test -x "$SDK_ROOT/build-tools/36.0.0/aapt"
+          test -f "$SDK_ROOT/ndk/25.2.9519653/source.properties"
+          test -d "$SDK_ROOT/cmake/3.22.1"
+
+          # AGP resolves compileSdk 37 through android-37. Create this alias once
+          # as root because the SDK directory is intentionally read-only to Runner.
           if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
-            if [ -f "$SDK_ROOT/platforms/android-37.0/android.jar" ]; then
-              ln -sfn android-37.0 "$SDK_ROOT/platforms/android-37"
-            else
-              echo "::error::Android 37 platform is missing after sdkmanager completed."
-              exit 1
-            fi
+            echo "::error::Missing platforms/android-37 alias. Run as root: ln -sfn android-37.0 /usr/local/lib/android/sdk/platforms/android-37"
+            exit 1
           fi
           test -f "$SDK_ROOT/platforms/android-37/source.properties"
-          test -x "$SDK_ROOT/build-tools/36.0.0/aapt"
-          test -d "$SDK_ROOT/ndk/25.2.9519653"
-          test -d "$SDK_ROOT/cmake/3.22.1"
 
       - name: Configure Telegram and optional metadata credentials
         env:
