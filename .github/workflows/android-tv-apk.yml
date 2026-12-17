@@ -85,6 +85,7 @@ jobs:
             python3 -m venv "$TOOLS_ROOT/venv"
             "$TOOLS_ROOT/venv/bin/python" -m pip install --disable-pip-version-check meson ninja
             echo "$TOOLS_ROOT/venv/bin" >> "$GITHUB_PATH"
+            export PATH="$TOOLS_ROOT/venv/bin:$PATH"
           fi
 
           if ! command -v nasm >/dev/null 2>&1 || ! command -v pkg-config >/dev/null 2>&1; then
@@ -106,6 +107,7 @@ jobs:
               PKGCONF_LIB="$(find "$EXTRACTED" -type f -name 'libpkgconf.so*' -printf '%h\n' | sort -u | paste -sd: -)"
               if [ -n "$PKGCONF_LIB" ]; then
                 echo "LD_LIBRARY_PATH=$PKGCONF_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+                export LD_LIBRARY_PATH="$PKGCONF_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
               fi
             fi
             echo "$BIN" >> "$GITHUB_PATH"
