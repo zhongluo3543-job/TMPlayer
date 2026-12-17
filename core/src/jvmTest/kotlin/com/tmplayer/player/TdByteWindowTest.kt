@@ -59,6 +59,7 @@ class TdByteWindowTest {
         private val diskFile: File?,
         private val fileSize: Long,
         private val probeDeliverBytes: Long = 96L * 1024,
+        private val emitDownloadUpdates: Boolean = true,
     ) : TdFileCalls {
         private val updates = MutableSharedFlow<UpdateFile>(extraBufferCapacity = 64)
         override val fileUpdates: Flow<UpdateFile> = updates
@@ -159,7 +160,7 @@ class TdByteWindowTest {
                 active = true
             }
             val snap = snapshot(fileId)
-            updates.tryEmit(UpdateFile(snap))
+            if (emitDownloadUpdates) updates.tryEmit(UpdateFile(snap))
             return TdCallResult.Ok(snap)
         }
 
@@ -176,6 +177,28 @@ class TdByteWindowTest {
         write(0x80 or 12)
         intArrayOf(0xBB, 0x8A, 0xB3, 0x82, 0x00, 0x10, 0xB7, 0x84, 0xF1, 0x82, 0x10, 0x00).forEach(::write)
     }.toByteArray()
+
+    @Test
+    fun `downloadFile result makes the first byte window readable without waiting for updateFile`() = runBlocking {
+        val totalSize = 32L * 1024 * 1024
+        val disk = File(dir, "download-result.mkv").apply {
+            RandomAccessFile(this, "rw").use { it.setLength(totalSize) }
+        }
+        // Deliberately suppress updateFile: the request result is the only immediate state TDLib returns.
+        val calls = FakeWindowCalls(
+            diskFile = disk,
+            fileSize = totalSize,
+            emitDownloadUpdates = false,
+        )
+        val window = TdByteWindow(calls, Any())
+        window.watch(901)
+        assertEquals(totalSize, window.lookUp())
+
+        window.requestDownloadFrom(0L)
+
+        assertEquals(256L * 1024, window.cachedAvailable(0L))
+        window.close()
+    }
 
     @Test
     fun `HotSliceCache serves warmed head and index bytes in 0 ms even before disk path exists`() = runBlocking {
