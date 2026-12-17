@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       run_tests:
-        description: Run the slow Kotlin and Android UI tests (optional; currently several tests fail)
+        description: Run the shared Kotlin and Android unit tests first
         type: boolean
         required: true
-        default: false
+        default: true
       build_media3ext:
         description: Build TMPlayer's patched FFmpeg/Media3 extension (required for the full decoder set)
         type: boolean
@@ -171,21 +171,9 @@ jobs:
           test -f build/media3ext/nextlib-media3ext-1.11.1-0.16.0-tm4.aar
           echo "Patched Media3 extension: present" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run unit tests (non-blocking diagnostics)
-        id: unit-tests
+      - name: Run unit tests
         if: inputs.run_tests
-        continue-on-error: true
-        run: ./gradlew --parallel --build-cache --max-workers=4 :core:jvmTest :app:testDebugUnitTest
-
-      - name: Report unit test result
-        if: always() && inputs.run_tests && steps.unit-tests.outcome == 'failure'
-        run: |
-          echo "::warning::Unit tests reported failures. The APK build will continue; review the test report before merging application-code changes."
-          {
-            echo "## Unit test diagnostics"
-            echo "The optional unit-test stage failed, but did not block APK packaging."
-            echo "Current known failures include AccountKeysTest, BackupCoverageTest, DeviceFitTest, PlayerLaunchPrefsTest, SetupFlagTest and StorageNudgeTest."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: ./gradlew --no-daemon --parallel --max-workers=4 :core:jvmTest :app:testDebugUnitTest
 
       - name: Prepare APK signing key
         env:
