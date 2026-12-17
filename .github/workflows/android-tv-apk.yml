@@ -1,0 +1,197 @@
+name: Android TV APK (ARM32 + ARM64)
+
+# Manual cloud build for this fork. No server-side compilation and no automatic push builds.
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Run the shared Kotlin and Android unit tests first
+        type: boolean
+        required: true
+        default: true
+      build_media3ext:
+        description: Build TMPlayer's patched FFmpeg/Media3 extension (required for the full decoder set)
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tv-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Android TV APKs (ARM32 + ARM64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Install Android SDK, NDK and native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm meson ninja-build pkg-config
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "ndk;25.2.9519653" \
+            "cmake;3.22.1"
+
+      - name: Configure Telegram and optional metadata credentials
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          MSONE_GATEWAY_KEY: ${{ secrets.MSONE_GATEWAY_KEY }}
+        run: |
+          if [ -n "$TG_API_ID" ] && ! [[ "$TG_API_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::TG_API_ID must contain digits only"
+            exit 1
+          fi
+          if [ -n "$TG_API_HASH" ] && ! [[ "$TG_API_HASH" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::TG_API_HASH must be 32 hexadecimal characters"
+            exit 1
+          fi
+          if [ -n "$TG_API_ID" ] != [ -n "$TG_API_HASH" ]; then
+            echo "::error::Set both TG_API_ID and TG_API_HASH, or leave both unset for a compile-only build"
+            exit 1
+          fi
+          {
+            printf 'sdk.dir=%s\n' "$ANDROID_HOME"
+            printf 'TG_API_ID=%s\n' "$TG_API_ID"
+            printf 'TG_API_HASH=%s\n' "$TG_API_HASH"
+            printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY"
+            printf 'OPENSUBTITLES_API_KEY=%s\n' "$OPENSUBTITLES_API_KEY"
+            printf 'MSONE_GATEWAY_KEY=%s\n' "$MSONE_GATEWAY_KEY"
+          } > local.properties
+          if [ -z "$TG_API_ID" ]; then
+            echo "::notice::Telegram credentials are absent. APK will compile, but Telegram sign-in will be unavailable."
+            echo "Telegram login: not configured (compile-only)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Telegram login: credentials configured" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Restore Media3 FFmpeg extension cache
+        if: inputs.build_media3ext
+        id: media3-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/media3ext
+          key: tm-media3ext-${{ runner.os }}-${{ hashFiles('scripts/build-media3ext.sh', 'scripts/media3ext/*.patch', 'gradle/libs.versions.toml') }}
+
+      - name: Build patched Media3 FFmpeg extension
+        if: inputs.build_media3ext && steps.media3-cache.outputs.cache-hit != 'true'
+        env:
+          JOBS: "4"
+          GRADLE_WORKERS: "4"
+        run: scripts/build-media3ext.sh
+
+      - name: Save Media3 FFmpeg extension cache
+        if: always() && inputs.build_media3ext && steps.media3-cache.outputs.cache-hit != 'true' && hashFiles('build/media3ext/*.aar') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/media3ext
+          key: tm-media3ext-${{ runner.os }}-${{ hashFiles('scripts/build-media3ext.sh', 'scripts/media3ext/*.patch', 'gradle/libs.versions.toml') }}
+
+      - name: Verify required Media3 extension
+        if: inputs.build_media3ext
+        run: |
+          test -f build/media3ext/nextlib-media3ext-1.11.1-0.16.0-tm4.aar
+          echo "Patched Media3 extension: present" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run unit tests
+        if: inputs.run_tests
+        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :app:testDebugUnitTest
+
+      - name: Prepare APK signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::When KEYSTORE_BASE64 is set, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD are also required"
+              exit 1
+            fi
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/tmplayer-release.keystore"
+            cat > keystore.properties <<EOF
+          storeFile=$HOME/.android/tmplayer-release.keystore
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "APK signing: repository keystore" >> "$GITHUB_STEP_SUMMARY"
+          else
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android \
+              -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+            cat > keystore.properties <<EOF
+          storeFile=$HOME/.android/debug.keystore
+          storePassword=android
+          keyAlias=androiddebugkey
+          keyPassword=android
+          EOF
+            echo "::notice::No release keystore configured. Signing with a temporary Android debug key; this APK cannot be upgraded by a later run."
+            echo "APK signing: temporary debug key (not suitable for stable updates)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build ARM32, ARM64 and universal release APKs
+        run: |
+          args=()
+          if [ "${{ inputs.build_media3ext }}" = "true" ]; then
+            args+=("-PtmRequireMedia3ext=true")
+          fi
+          ./gradlew --no-daemon --max-workers=4 :app:assembleRelease \
+            -PtmAbis=armeabi-v7a,arm64-v8a "${args[@]}"
+
+      - name: Verify APK outputs and native ABIs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
+          cp app/build/outputs/apk/release/*.apk dist/
+          test -n "$(find dist -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          for apk in dist/*.apk; do
+            echo "## $(basename "$apk")" >> "$GITHUB_STEP_SUMMARY"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^native-code:' || true
+            sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
+          done
+          for abi in armeabi-v7a arm64-v8a; do
+            if ! find dist -name '*universal*.apk' -o -name '*arm64-v8a*.apk' -o -name '*armeabi-v7a*.apk' | grep -q .; then
+              echo "::error::No APK outputs found for the expected ABI set"
+              exit 1
+            fi
+          done
+
+      - name: Remove local credential files
+        if: always()
+        run: rm -f local.properties keystore.properties "$HOME/.android/tmplayer-release.keystore"
+
+      - name: Upload Android APKs
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmplayer-android-arm32-arm64-${{ github.run_number }}
+          path: dist/*.apk
+          retention-days: 14
+          if-no-files-found: error
