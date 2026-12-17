@@ -585,6 +585,25 @@ fun SettingsScreen(
     val updateTestVersions by settings.updateTestVersions.collectAsStateWithLifecycle(initialValue = false)
     val updateAutoInstall by settings.updateAutoInstall.collectAsStateWithLifecycle(initialValue = false)
     var showUpdate by remember { mutableStateOf(false) }
+    var updateSource by remember { mutableStateOf(com.tmplayer.data.UpdateSourceStore.current(context)) }
+    var editingUpdateSource by remember { mutableStateOf(false) }
+    if (editingUpdateSource) {
+        UpdateSourceDialog(
+            currentAddress = updateSource,
+            onDismiss = { editingUpdateSource = false },
+            onSave = { address ->
+                if (!com.tmplayer.data.UpdateSourceStore.save(context, address)) {
+                    false
+                } else {
+                    updateSource = com.tmplayer.data.UpdateSourceStore.current(context)
+                    editingUpdateSource = false
+                    showUpdate = true
+                    scope.launch { com.tmplayer.data.checkUpdatesNow(context) }
+                    true
+                }
+            },
+        )
+    }
     // A link a TV cannot open, shown as a QR code instead: the address and what it is.
     var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
     var supporting by remember { mutableStateOf(false) }
@@ -3014,7 +3033,7 @@ fun SettingsScreen(
                             subtitle = if (Updates.viaStore) {
                                 s.settingsCheckUpdatesDetailStore(Updates.installedVersion)
                             } else {
-                                s.settingsCheckUpdatesDetail(Updates.installedVersion, Updates.RELEASES_PAGE)
+                                s.settingsCheckUpdatesDetail(Updates.installedVersion, com.tmplayer.data.UpdateFeed.releasesPage)
                             },
                             icon = TmIcons.Refresh,
                             onClick = {
@@ -3023,6 +3042,16 @@ fun SettingsScreen(
                                 scope.launch { com.tmplayer.data.checkUpdatesNow(context) }
                             },
                         )
+                    }
+                    if (Updates.enabled) {
+                        item {
+                            ActionRow(
+                                title = "Update source",
+                                subtitle = updateSource.ifBlank { "Default: dracu-lah/TMPlayer" },
+                                icon = TmIcons.Refresh,
+                                onClick = { editingUpdateSource = true },
+                            )
+                        }
                     }
                     // The release feed's own switches: not in the build Play updates (Play's own
                     // settings decide when it updates, so there is nothing here to turn on or off).
