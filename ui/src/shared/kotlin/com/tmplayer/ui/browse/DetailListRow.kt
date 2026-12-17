@@ -159,11 +159,22 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             facts.title,
-            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
             color = Tone.text,
             maxLines = if (large) 3 else 2,
             overflow = TextOverflow.Ellipsis,
         )
+        // The Telegram post's own caption belongs directly under the file name, not
+        // below provider facts: it is the context that identifies this upload.
+        facts.story?.let { story ->
+            Text(
+                story,
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                maxLines = if (large) 3 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         val info = facts.infoLine
         if (facts.score != null || info.isNotEmpty()) {
             @Composable
@@ -186,7 +197,7 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 if (info.isNotEmpty()) {
                     Text(
                         info,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Tone.muted,
                         maxLines = if (bigFont) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
@@ -204,16 +215,10 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 }
             }
         }
-        when {
-            facts.story != null -> Text(
-                facts.story,
-                style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                color = Tone.muted,
-                maxLines = if (bigFont) storyLines + 1 else storyLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // The provider's words are on their way: their room is held, so the row does not jump when they land.
-            facts.pending -> StoryPlaceholder(storyLines)
+        if (facts.story == null && facts.pending) {
+            // The provider's words are on their way: hold their room without displacing the
+            // Telegram caption, which is the only summary shown in this overview.
+            StoryPlaceholder(storyLines)
         }
         val chips = facts.quality != null || facts.size != null || facts.versions != null || facts.progressText != null
         if (chips) {
