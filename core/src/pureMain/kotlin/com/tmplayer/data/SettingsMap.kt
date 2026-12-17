@@ -433,6 +433,7 @@ object SettingsMap {
         row("lawful_use", ab, "about.lawful_use", PTD, listOf("about.lawful_use_detail"), desktopTitle = "settings.lawful_use")
         row("support", ab, "about.support_title", PTD, listOf("settings.support_detail"), SettingsNeed.Support, drawnAs = listOf("about.support_thanks_title"))
         row("about", ab, "settings.about", PTD)
+        row("update_source", ab, "Update source", PTD, need = SettingsNeed.Updates)
     }
 
     private val byId: Map<String, SettingsRow> = rows.associateBy { it.id }
