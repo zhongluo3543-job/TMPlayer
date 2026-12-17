@@ -62,6 +62,8 @@ class BackupCoverageTest {
         "onboarding_steps", "engine_step_seen", "watch_next_asked",
         // The storage popups' asks and snoozes (StorageNudge): this device's disk, asked again on another.
         "storage_nudge",
+        // The rolling stream-cache budget: tuned to this device's storage and network, not restored elsewhere.
+        "low_storage_window_mb",
         "hide_default_groups", "external_hint_seen",
         // The one-time hint registry (WP-68): hints are per device, so a restore neither silences nor repeats them.
         "hints_seen",
