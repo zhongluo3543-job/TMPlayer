@@ -250,6 +250,16 @@ class SettingsRowsTvFocusTest {
 
     // ---- steppers ----------------------------------------------------------------------------
 
+    /** Store writes complete before the collected Compose state necessarily reaches a frame. */
+    private fun waitForTypeface(value: AppTypeface) {
+        rule.waitUntil(5_000) {
+            runCatching {
+                rule.onNode(row("Typeface")).fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.StateDescription) == value.label
+            }.getOrDefault(false)
+        }
+    }
+
     @Test
     fun `Right changes a safe stepper, OK cycles it, and its height does not change under the remote`() {
         show(SettingsPage.Appearance)
@@ -262,11 +272,14 @@ class SettingsRowsTvFocusTest {
         assertEquals(AppTypeface.System, runBlocking { settings.typeface.first() })
         press("Typeface", Key.DirectionRight)
         rule.waitUntil(5_000) { runBlocking { settings.typeface.first() } == AppTypeface.Serif }
+        waitForTypeface(AppTypeface.Serif)
         // OK takes the next value, and from the last one goes round to the first.
         press("Typeface", Key.Enter)
         rule.waitUntil(5_000) { runBlocking { settings.typeface.first() } == AppTypeface.Typewriter }
+        waitForTypeface(AppTypeface.Typewriter)
         press("Typeface", Key.Enter)
         rule.waitUntil(5_000) { runBlocking { settings.typeface.first() } == AppTypeface.System }
+        waitForTypeface(AppTypeface.System)
         // Left at the first value changes nothing.
         press("Typeface", Key.DirectionLeft)
         assertEquals(AppTypeface.System, runBlocking { settings.typeface.first() })

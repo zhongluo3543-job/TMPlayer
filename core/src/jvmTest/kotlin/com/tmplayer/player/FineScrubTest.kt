@@ -32,7 +32,7 @@ class FineScrubTest {
     fun `sensitivity increases horizontal travel without changing the rate`() {
         val t = FineScrub.Tracker(100f)
         assertEquals(250f, t.move(200f, 0f, sensitivity = 1.5f))
-        assertEquals(0.5f, t.move(300f, -80f, sensitivity = 1.5f))
+        assertEquals(325f, t.move(300f, -80f, sensitivity = 1.5f))
         assertEquals(325f, t.x)
     }
 

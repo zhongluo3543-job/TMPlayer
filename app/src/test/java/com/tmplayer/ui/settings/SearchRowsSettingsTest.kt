@@ -131,6 +131,17 @@ class SearchRowsSettingsTest {
 
     private fun titles() = listOf(L.settingsHideSmallClips, L.metadataSearchOnlyMine)
 
+    /** Wait for the Compose switch to render the value after the asynchronous DataStore write. */
+    private fun waitForSwitch(title: String, on: Boolean) {
+        rule.waitUntil(5_000) {
+            runCatching {
+                val node = rule.onAllNodes(row(title)).onFirst()
+                if (on) node.assertIsOn() else node.assertIsOff()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     /** Both rows are drawn whole inside the window, as switches, and a tap changes what is kept. */
     private fun checkTouch() {
         val width = rule.activity.resources.displayMetrics.widthPixels.toFloat()
@@ -146,14 +157,14 @@ class SearchRowsSettingsTest {
         }
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
         rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == 0L }
-        rule.waitForIdle()
-        rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().assertIsOff()
+        waitForSwitch(L.settingsHideSmallClips, on = false)
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
         rule.waitUntil(5_000) { OnlineMetadata.current!!.settings.value.searchOnlyMine }
-        rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().assertIsOn()
+        waitForSwitch(L.metadataSearchOnlyMine, on = true)
         // On again: the floor is the clip floor, and the other choice is switched back off.
         rule.onAllNodes(row(L.settingsHideSmallClips)).onFirst().performClick()
         rule.waitUntil(5_000) { runBlocking { settings.minSizeBytes.first() } == SizeFilter.CLIP_MIN }
+        waitForSwitch(L.settingsHideSmallClips, on = true)
         rule.onAllNodes(row(L.metadataSearchOnlyMine)).onFirst().performClick()
         rule.waitUntil(5_000) { !OnlineMetadata.current!!.settings.value.searchOnlyMine }
     }

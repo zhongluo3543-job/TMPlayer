@@ -1,6 +1,6 @@
 name: Android TV APK (ARM32 only)
 
-# Manual GitHub-hosted Runner build for ARM32 only. No local-device compilation or automatic push builds.
+# Manual Self-hosted Runner build for ARM32 only. No local-device compilation or automatic push builds.
 on:
   workflow_dispatch:
     inputs:
@@ -42,23 +42,74 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Install Android SDK, NDK and native build tools
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y nasm meson ninja-build pkg-config
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          # Android 17 is published as android-37.0, not android-37.
-          # AGP resolves compileSdk = 37 via the canonical android-37 directory,
-          # so install the real package and add the compatibility alias it expects.
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+          set -Eeuo pipefail
+
+          # Self-hosted runners can use different SDK locations and sudo policies.
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            for candidate in "$HOME/Android/Sdk" "$HOME/android-sdk" /opt/android-sdk /usr/local/lib/android/sdk; do
+              if [ -d "$candidate" ]; then SDK_ROOT="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK not found. Set ANDROID_HOME or ANDROID_SDK_ROOT for the self-hosted runner."
+            exit 1
+          fi
+          SDK_ROOT="$(realpath "$SDK_ROOT")"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' -perm -u+x 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT/cmdline-tools. Install Android command-line tools on the runner."
+            exit 1
+          fi
+
+          missing=()
+          for tool in nasm meson ninja pkg-config; do
+            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            if [ "$EUID" -eq 0 ]; then
+              APT=(apt-get)
+            elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+              APT=(sudo -n apt-get)
+            else
+              echo "::error::Missing native tools: ${missing[*]}. Install them on the runner or grant its account passwordless sudo."
+              exit 1
+            fi
+            "${APT[@]}" update
+            "${APT[@]}" install -y "${missing[@]}"
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
             "platforms;android-37.0" \
             "build-tools;36.0.0" \
             "ndk;25.2.9519653" \
             "cmake;3.22.1"
-          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+
+          # AGP resolves compileSdk 37 through android-37. Keep the canonical alias
+          # only when the SDK manager installed the versioned android-37.0 directory.
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            if [ -f "$SDK_ROOT/platforms/android-37.0/android.jar" ]; then
+              ln -sfn android-37.0 "$SDK_ROOT/platforms/android-37"
+            else
+              echo "::error::Android 37 platform is missing after sdkmanager completed."
+              exit 1
+            fi
           fi
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
-          test -f "$ANDROID_HOME/platforms/android-37/source.properties"
+          test -f "$SDK_ROOT/platforms/android-37/source.properties"
+          test -x "$SDK_ROOT/build-tools/36.0.0/aapt"
+          test -d "$SDK_ROOT/ndk/25.2.9519653"
+          test -d "$SDK_ROOT/cmake/3.22.1"
 
       - name: Configure Telegram and optional metadata credentials
         env:
