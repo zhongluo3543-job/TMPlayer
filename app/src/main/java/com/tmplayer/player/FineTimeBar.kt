@@ -269,5 +269,5 @@ private const val MEDIA3_DRAGGED_DP = 16
 private const val ACTION_SCROLL_FORWARD = 4096
 private const val ACTION_SCROLL_BACKWARD = 8192
 
-/** A 50% gain makes the bar respond more quickly without making fine scrubbing harsher. */
-private const val BAR_DRAG_SENSITIVITY = 1.5f
+/** A 2.5x horizontal gain makes thumb seeking cover more time per gesture; vertical fine-scrub still reduces it. */
+private const val BAR_DRAG_SENSITIVITY = 2.5f

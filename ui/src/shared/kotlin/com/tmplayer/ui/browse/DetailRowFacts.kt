@@ -3,6 +3,7 @@ package com.tmplayer.ui.browse
 import androidx.compose.runtime.Immutable
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MediaText
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.WatchPoint
@@ -192,7 +193,7 @@ data class DetailRowFacts(
                 certification = extras?.certification?.trim()?.take(8)?.takeIf { it.isNotEmpty() },
                 genres = cleanGenres(extras?.genres),
                 runtime = runtime,
-                story = cleanStory(meta?.episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.overview),
+                story = cleanStory(MediaText.overviewOf(item)),
                 quality = FormatFacts.resolutionOf(item),
                 size = shownSize.ifEmpty { null },
                 versions = if (copies > 1) s.detailVersions(copies) else null,

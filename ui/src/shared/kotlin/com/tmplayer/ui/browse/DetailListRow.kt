@@ -108,7 +108,6 @@ fun DetailListRow(
     // At a very large font the words need the room: a smaller poster, and the score above the line.
     val bigFont = LocalDensity.current.fontScale >= DetailRowSpec.BIG_FONT
     val poster = if (large) DetailRowSpec.PosterWidthLarge else if (bigFont) DetailRowSpec.PosterWidthBigFont else DetailRowSpec.PosterWidthPhone
-    val storyLines = if (large) DetailRowSpec.STORY_LINES_LARGE else DetailRowSpec.STORY_LINES_PHONE
     Row(
         modifier
             .fillMaxWidth()
@@ -133,7 +132,7 @@ fun DetailListRow(
                     // The picture's own colour behind it, so the frame holds its shape while it loads.
                     .background(Tone.surfaceHigh),
             ) { art(Modifier.fillMaxSize()) }
-            DetailRowText(facts, large, storyLines, bigFont, Modifier.weight(1f))
+            DetailRowText(facts, large, bigFont, Modifier.weight(1f))
         }
         if (onPlay != null) {
             val label = s.gridRowPlay(title = facts.title)
@@ -155,15 +154,26 @@ fun DetailListRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int, bigFont: Boolean, modifier: Modifier) {
+private fun DetailRowText(facts: DetailRowFacts, large: Boolean, bigFont: Boolean, modifier: Modifier) {
     androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             facts.title,
-            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
             color = Tone.text,
             maxLines = if (large) 3 else 2,
             overflow = TextOverflow.Ellipsis,
         )
+        // The Telegram post's own caption belongs directly under the file name, not
+        // below provider facts: it is the context that identifies this upload.
+        facts.story?.let { story ->
+            Text(
+                story,
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted,
+                maxLines = if (large) 3 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         val info = facts.infoLine
         if (facts.score != null || info.isNotEmpty()) {
             @Composable
@@ -186,7 +196,7 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 if (info.isNotEmpty()) {
                     Text(
                         info,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Tone.muted,
                         maxLines = if (bigFont) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
@@ -204,17 +214,6 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 }
             }
         }
-        when {
-            facts.story != null -> Text(
-                facts.story,
-                style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                color = Tone.muted,
-                maxLines = if (bigFont) storyLines + 1 else storyLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // The provider's words are on their way: their room is held, so the row does not jump when they land.
-            facts.pending -> StoryPlaceholder(storyLines)
-        }
         val chips = facts.quality != null || facts.size != null || facts.versions != null || facts.progressText != null
         if (chips) {
             FlowRow(
@@ -227,26 +226,6 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 facts.versions?.let { RowChip(it) }
                 facts.progressText?.let { RowChip(it, accent = !facts.watched) }
             }
-        }
-    }
-}
-
-/** Two quiet bars where the story will be, the height of [lines] lines of body text, no words. */
-@Composable
-private fun StoryPlaceholder(lines: Int) {
-    val bar = Tone.surfaceHigh
-    androidx.compose.foundation.layout.Column(
-        Modifier.fillMaxWidth().clearAndSetSemantics { },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        repeat(lines.coerceIn(1, 3)) { index ->
-            Spacer(
-                Modifier
-                    .fillMaxWidth(if (index == lines - 1) 0.6f else 1f)
-                    .height(10.dp)
-                    .clip(CircleShape)
-                    .background(bar),
-            )
         }
     }
 }
