@@ -60,12 +60,37 @@ data class Release(
 object UpdateFeed {
 
     const val FEED_URL = "https://tmplayer.org/latest.json"
-    private const val REPO = "dracu-lah/TMPlayer"
-    private const val GITHUB_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val DEFAULT_REPO = "dracu-lah/TMPlayer"
 
-    /** The newest releases, pre-releases included (and drafts, which only the owner is shown). */
-    const val GITHUB_RELEASES = "https://api.github.com/repos/$REPO/releases?per_page=10"
-    const val RELEASES_PAGE = "https://github.com/$REPO/releases"
+    /** Optional owner/repository selected in Android Settings. Null keeps the project's default. */
+    @Volatile
+    var repositoryOverride: String? = null
+        set(value) {
+            field = value?.takeIf { REPOSITORY_PATTERN.matches(it) }
+        }
+
+    private val repository: String get() = repositoryOverride ?: DEFAULT_REPO
+    private val githubLatest: String get() = "https://api.github.com/repos/$repository/releases/latest"
+    private val githubReleases: String get() = "https://api.github.com/repos/$repository/releases?per_page=10"
+    val releasesPage: String get() = "https://github.com/$repository/releases"
+    const val RELEASES_PAGE = "https://github.com/dracu-lah/TMPlayer/releases"
+
+    private val REPOSITORY_PATTERN = Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+    /** Accepts a GitHub repository URL (or owner/repository shorthand), not an arbitrary host. */
+    fun repositoryFromAddress(address: String): String? {
+        val value = address.trim()
+        if (REPOSITORY_PATTERN.matches(value)) return value
+        val uri = runCatching { URI(value) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val parts = uri.path.trim('/').split('/').filter(String::isNotBlank)
+        val pair = when (uri.host?.lowercase()) {
+            "github.com" -> parts.takeIf { it.size >= 2 }?.take(2)
+            "api.github.com" -> if (parts.size >= 3 && parts[0] == "repos") parts.subList(1, 3) else null
+            else -> null
+        } ?: return null
+        return pair.joinToString("/").takeIf { REPOSITORY_PATTERN.matches(it) }
+    }
 
     /** What an HTTP GET answered: the status and, for a 2xx, the body. */
     data class Answer(val code: Int, val body: String)
@@ -76,6 +101,10 @@ object UpdateFeed {
      */
     fun latest(userAgent: String, get: (url: String, headers: Map<String, String>) -> Answer = ::httpGet): Release {
         val headers = mapOf("User-Agent" to userAgent)
+        // A custom repository is authoritative: never fall back to the upstream project's feed.
+        if (repositoryOverride != null) {
+            return parseGitHub(askGitHub(githubLatest, headers, get)) ?: throw UpdateFailure(L.updateNoVersion)
+        }
         val fromSite = runCatching {
             val answer = get(FEED_URL, headers)
             if (answer.code !in 200..299) throw UpdateFailure(L.updateSiteAnswered(answer.code.toString()))
@@ -84,7 +113,7 @@ object UpdateFeed {
         fromSite.getOrNull()?.let { return it }
         Logger.w(TAG, "Update feed unavailable, asking GitHub: ${fromSite.exceptionOrNull()?.message}")
 
-        return parseGitHub(askGitHub(GITHUB_LATEST, headers, get)) ?: throw UpdateFailure(L.updateNoVersion)
+        return parseGitHub(askGitHub(githubLatest, headers, get)) ?: throw UpdateFailure(L.updateNoVersion)
     }
 
     /**
@@ -101,7 +130,7 @@ object UpdateFeed {
         if (!testVersions) return latest(userAgent, get)
         val stable = runCatching { latest(userAgent, get) }
         val test = runCatching {
-            parseGitHubList(askGitHub(GITHUB_RELEASES, mapOf("User-Agent" to userAgent), get))
+            parseGitHubList(askGitHub(githubReleases, mapOf("User-Agent" to userAgent), get))
         }
         test.exceptionOrNull()?.let { Logger.w(TAG, "Test versions unavailable: ${it.message}") }
         return choose(stable.getOrNull(), test.getOrNull())
@@ -172,7 +201,7 @@ object UpdateFeed {
         }
         Release(
             version = version,
-            pageUrl = root.optString("releaseUrl").ifBlank { "$RELEASES_PAGE/tag/v$version" }, // i18n-ok: a JSON field
+            pageUrl = root.optString("releaseUrl").ifBlank { "${releasesPage}/tag/v$version" }, // i18n-ok: a JSON field
             notes = root.optString("notes").trim(),
             changes = buildList {
                 val list = root.optJSONArray("changes") ?: return@buildList
@@ -234,7 +263,7 @@ object UpdateFeed {
         }
         Release(
             version = version,
-            pageUrl = root.optString("html_url").ifBlank { "$RELEASES_PAGE/tag/$tag" },
+            pageUrl = root.optString("html_url").ifBlank { "${releasesPage}/tag/$tag" },
             notes = "",
             changes = leadingList(root.optString("body")),
             assets = assets,
