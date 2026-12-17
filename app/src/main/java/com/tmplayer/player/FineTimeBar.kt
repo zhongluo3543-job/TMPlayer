@@ -37,6 +37,7 @@ class FineTimeBar @JvmOverloads constructor(
     private var accessibilityIncrementMs = 0L
     private var durationMs = 0L
     private var lastKeyStepAt = 0L
+    private var remoteKeyScrubbing = false
 
     override fun setKeyTimeIncrement(time: Long) {
         accessibilityIncrementMs = time
@@ -183,11 +184,32 @@ class FineTimeBar @JvmOverloads constructor(
         if (step <= 0L) return true
         lastKeyStepAt = at
         super.setKeyTimeIncrement(step)
-        return try {
+        val handled = try {
             super.onKeyDown(keyCode, event)
         } finally {
             if (accessibilityIncrementMs > 0L) super.setKeyTimeIncrement(accessibilityIncrementMs)
         }
+        if (handled) remoteKeyScrubbing = true
+        return handled
+    }
+
+    /**
+     * A remote hold is a real scrub gesture: each repeat moves the preview thumb, and releasing
+     * Left/Right ends the scrub immediately. ENTER is DefaultTimeBar's public-key path for
+     * committing the current scrub position, so no per-repeat Player.seekTo calls are issued.
+     */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (
+            remoteSteps &&
+            remoteKeyScrubbing &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            remoteKeyScrubbing = false
+            val finish = KeyEvent(event.downTime, event.eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0)
+            super.onKeyDown(KeyEvent.KEYCODE_ENTER, finish)
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     /** Horizontal-only direct dragging; vertical movement never changes the seek rate. */
