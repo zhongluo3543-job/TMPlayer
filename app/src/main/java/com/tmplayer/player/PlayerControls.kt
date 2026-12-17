@@ -471,12 +471,10 @@ class PlayerControls(
         val pieces = discs + listOf(R.id.controls_top_group, R.id.controls_buttons, R.id.control_copy, R.id.control_episodes, R.id.control_engine_tv)
         glass.attach(pieces.mapNotNull { root.findViewById(it) }) { it.id in discs }
 
-        // TalkBack's scroll actions on the bar move by this much, fixed rather than Media3's
-        // twentieth of a film, and a phone keyboard strides by it. A TV remote steps 10 s and ramps, one
-        // commit a second after the last key ([FineTimeBar.onKeyDown]).
+        // TalkBack keeps its fixed scroll increment. Left and Right on the focused bar use
+        // one percent of the current video's duration on every form factor.
         timeBar.setKeyTimeIncrement(Skip.BAR_MS)
-        // The remote's 10 s steps and ramp are the television's; a keyboard elsewhere keeps the stride.
-        (timeBar as? FineTimeBar)?.remoteSteps = isTv
+        (timeBar as? FineTimeBar)?.remoteSteps = true
         // The chapter cuts: see [renderMarks].
         timeBar.setPlayedAdMarkerColor(CHAPTER_CUT)
         // A chapter's name rides after the time: one line, cut short rather than wrapping the row.
