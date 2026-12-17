@@ -17,27 +17,14 @@ import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 
 /**
- * Media3's bar, with YouTube's fine scrubbing under a finger: drag along it as usual, and take the
- * finger up (or down) away from it to travel at a half and then a quarter of the speed
- * ([FineScrub]), so a few seconds can be found on a long video without letting go. [onRate] is told
- * the rate as it changes, and null when the finger lifts, for the hint over the bar.
- *
- * The bar is handed every move at its own height, so Media3's own fine scrub (a third, past 50 dp
- * above it) never stacks on top of this one; and at the position the [FineScrub.Tracker] has
- * reached rather than where the finger is.
- *
- * A remote's Left and Right on the focused bar step it by [PlayerRemoteKeys.TV_JUMP_MS], and a held
- * key ramps the way the bare picture's jump does ([PlayerRemoteKeys.barStepMs]: every fourth repeat,
- * at most one in 150 ms, growing after two and five seconds, held to a share of the length), with
- * stale repeats dropped. Media3 still previews each step and commits one seek about a second after
- * the last key ([onScrubStop][androidx.media3.ui.TimeBar.OnScrubListener.onScrubStop]), so a held
- * key is never a flood of seeks. The fixed increment set from outside ([setKeyTimeIncrement]) stays
- * what TalkBack's scroll actions move by.
+ * Media3's bar with the app's rounded track, accessibility wording and remote-key behaviour.
+ * Touch seeking is intentionally plain: horizontal finger position maps directly to the timeline.
+ * Vertical movement is ignored, so neither custom fine-scrub scaling nor Media3's vertical
+ * fine-scrub gesture changes the drag speed.
  *
  * Media3 draws the track square-ended; here its two ends are cut round ([onDraw]), the pill of the
  * reference's bar (design/player-glass), and the drag dot stays whole wherever it stands. The bar
- * reaches past its parent's side padding (player_timebar_inset) so the track meets the margins, so
- * that parent must not clip to its padding: a dot at either end stands half in it.
+ * reaches past its parent's side padding (player_timebar_inset) so the track meets the margins, so that parent must not clip to its padding: a dot at either end stands half in it.
  */
 @UnstableApi
 class FineTimeBar @JvmOverloads constructor(
@@ -204,9 +191,16 @@ class FineTimeBar @JvmOverloads constructor(
         }
     }
 
-    /** Use Media3's normal touch handling: finger position maps directly to the bar position. */
-    override fun onTouchEvent(event: MotionEvent): Boolean =
-        super.onTouchEvent(event)
+    /** Horizontal-only direct dragging; vertical movement never changes the seek rate. */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val direct = MotionEvent.obtain(event)
+        direct.setLocation(event.x, height / 2f)
+        return try {
+            super.onTouchEvent(direct)
+        } finally {
+            direct.recycle()
+        }
+    }
 
 }
 
