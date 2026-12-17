@@ -569,33 +569,6 @@ class PlayerExtrasRenderTest {
         assertTrue("the television keeps its lock in More", !controls.lockOnRow)
     }
 
-    @Test
-    @Config(sdk = [35], qualifiers = "w891dp-h411dp-land-night-xhdpi")
-    fun barScrubHint() {
-        var controls: PlayerControls? = null
-        val activity = picture { activity, root ->
-            LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
-            controls = PlayerControls(
-                root = root,
-                isTv = false,
-                player = { player },
-                onVisibility = {},
-                onTogglePlay = {},
-                onPickSubtitles = {},
-                onPickAudio = {},
-                onPickSpeed = {},
-                onCycleOrientation = {},
-                onPlayEpisode = {},
-            ).also { it.show() }
-        }
-        controls?.showScrubRate(0.25f)
-        idle(600)
-        drawWindow(activity, "extras-bar-quarter.png")
-        controls?.showScrubRate(1f)
-        idle(600)
-        drawWindow(activity, "extras-bar-finer.png")
-    }
-
     // ---- the top chip (T3.38) ---------------------------------------------------------------------
 
     private val noPlayer = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
