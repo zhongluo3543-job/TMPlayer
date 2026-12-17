@@ -169,8 +169,8 @@ class FineTimeBar @JvmOverloads constructor(
     }
 
     /**
-     * True on a television, where Left and Right step 10 s and ramp ([onKeyDown]). Elsewhere (a
-     * phone's or tablet's keyboard) the keys keep Media3's stride by the fixed increment, as before.
+     * Left and Right on the focused bar move by exactly one percent of the current video's duration
+     * per accepted press. Repeats are paced and stale queued repeats are ignored.
      */
     var remoteSteps = false
 
@@ -180,7 +180,6 @@ class FineTimeBar @JvmOverloads constructor(
         }
         val at = SystemClock.uptimeMillis()
         val step = PlayerRemoteKeys.barStepMs(event.repeatCount, PlayerRemoteKeys.TV_JUMP_MS, event.eventTime, at, lastKeyStepAt, durationMs)
-        // A repeat between steps is still the bar's: passed on, it would walk the focus off the bar.
         if (step <= 0L) return true
         lastKeyStepAt = at
         super.setKeyTimeIncrement(step)
