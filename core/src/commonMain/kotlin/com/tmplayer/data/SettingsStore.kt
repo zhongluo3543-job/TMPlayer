@@ -769,7 +769,7 @@ class PlayerLaunchPrefs internal constructor(
                 autoplayNext = prefs[AUTOPLAY_NEXT] ?: true,
                 keepRepeat = prefs[KEEP_REPEAT] ?: false,
                 downloadBeforePlaying = prefs[DOWNLOAD_FIRST] ?: false,
-                lowStorageMode = prefs[LOW_STORAGE_MODE] ?: false,
+                lowStorageMode = prefs[LOW_STORAGE_MODE] ?: true,
                 mobileData = mobileDataOf(prefs),
                 saveMobileData = prefs[SAVE_MOBILE_DATA] ?: false,
                 resumeRewindMs = ResumeRewind.sanitise(prefs[RESUME_REWIND]),
@@ -1630,7 +1630,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Off until chosen, except that a fresh install's first sign in screen turns it on ([armSetup]):
      * an install updated from before keeps off, so an update changes nothing for it.
      */
-    val lowStorageMode: Flow<Boolean> = read { it[LOW_STORAGE_MODE] ?: false }
+    val lowStorageMode: Flow<Boolean> = read { it[LOW_STORAGE_MODE] ?: true }
 
     suspend fun setLowStorageMode(value: Boolean) {
         prefs.edit { it[LOW_STORAGE_MODE] = value }
@@ -1640,9 +1640,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun lowStorageModeNow(): Boolean = playerLaunchPrefs().lowStorageMode
 
     /**
-     * Whether [lowStorageMode] has never been written: an install updated from before Stream was
-     * the default, whose Download while playing is only the missing value. Unlike the flow above this tells
-     * unset from an explicit Download while playing, which the migration popup must not ask about ([StorageNudge]).
+     * Whether [lowStorageMode] has never been written. An unset preference now uses the Stream
+     * default; an explicit false remains the viewer's choice of Download while playing. This
+     * distinction is used by the storage nudge ([StorageNudge]).
      */
     suspend fun lowStorageModeUnset(): Boolean = prefs.data.first()[LOW_STORAGE_MODE] == null
 
@@ -1742,7 +1742,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The settings a [Recommendation] is about, as they are now. */
     val lightSettings: Flow<LightSettings> = read {
         LightSettings(
-            lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
+            lowStorageMode = it[LOW_STORAGE_MODE] ?: true,
             seekThumbnails = it[TRICKPLAY] ?: true,
             lighterPictures = it[LIGHTER_PICTURES] ?: false,
             reduceMotion = it[REDUCE_MOTION] ?: false,
@@ -3860,10 +3860,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /**
      * A sign in screen is up: the setup comes once the account is in. The first sign in screen of
-     * a fresh install (nothing about setup, signing in or Low storage mode stored yet) also turns
-     * [lowStorageMode] on, so a new install starts with it on, and marks the phone's "your account
-     * moved" hint seen (it never had the gear); an install that is updated never reaches this, and a
-     * stored answer either way is left alone.
+     * a fresh install (nothing about setup, signing in or Low storage mode stored yet) writes
+     * [lowStorageMode] on explicitly, and marks the phone's "your account moved" hint seen
+     * (it never had the gear). An install that is updated never reaches this; an existing stored
+     * answer either way is left alone.
      *
      * [tvDarkByDefault] (a television's caller, WP-73): the same fresh install also starts in
      * [ThemeChoice.Dark], as every major television app does, when no theme is stored. Only here:
