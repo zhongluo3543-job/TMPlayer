@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build, sign and publish Android APK
+    name: Build, sign and publish ARM32 + ARM64 Android APKs
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: release
@@ -109,22 +109,27 @@ jobs:
       - name: Build FFmpeg extension
         run: JOBS=4 scripts/build-media3ext.sh
 
-      - name: Build signed universal APK
+      - name: Build signed ARM32 and ARM64 APKs
         run: |
           ./gradlew --no-daemon :app:assembleRelease \
             -PtmRequireMedia3ext=true \
             -PtmVersionName="${{ steps.version.outputs.name }}" \
             -PtmVersionCode="${{ steps.version.outputs.code }}"
 
-      - name: Verify APK and prepare release
+      - name: Verify ARM32 and ARM64 APKs and prepare release
         env:
           VERSION: ${{ steps.version.outputs.name }}
         run: |
+          set -euo pipefail
           mkdir -p dist
-          APK="app/build/outputs/apk/release/app-universal-release.apk"
-          test -f "$APK" || { echo "::error::Universal APK was not produced"; exit 1; }
-          scripts/check-16kb.sh "$APK"
-          cp "$APK" "dist/TMPlayer-$VERSION-universal.apk"
+          ARM32="app/build/outputs/apk/release/app-armeabi-v7a-release.apk"
+          ARM64="app/build/outputs/apk/release/app-arm64-v8a-release.apk"
+          test -f "$ARM32" || { echo "::error::ARM32 (armeabi-v7a) APK was not produced"; find app/build/outputs/apk/release -maxdepth 1 -type f -print; exit 1; }
+          test -f "$ARM64" || { echo "::error::ARM64 (arm64-v8a) APK was not produced"; find app/build/outputs/apk/release -maxdepth 1 -type f -print; exit 1; }
+          scripts/check-16kb.sh "$ARM32"
+          scripts/check-16kb.sh "$ARM64"
+          cp "$ARM32" "dist/TMPlayer-$VERSION-armeabi-v7a.apk"
+          cp "$ARM64" "dist/TMPlayer-$VERSION-arm64-v8a.apk"
           ls -lh dist
 
       - name: Remove signing material
@@ -138,6 +143,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.name }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
-          args=("$TAG" "dist/TMPlayer-$VERSION-universal.apk" --target "$GITHUB_SHA" --title "TMPlayer $VERSION" --generate-notes)
+          args=("$TAG" "dist/TMPlayer-$VERSION-armeabi-v7a.apk" "dist/TMPlayer-$VERSION-arm64-v8a.apk" --target "$GITHUB_SHA" --title "TMPlayer $VERSION" --generate-notes)
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
           gh release create "${args[@]}"
