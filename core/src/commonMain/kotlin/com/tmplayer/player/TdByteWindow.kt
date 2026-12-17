@@ -722,6 +722,13 @@ class TdByteWindow internal constructor(
         val error = result.errorMessage
         if (error != null && !s.destroyed) s.playbackDownloadRequested = false
         if (error != null) throw IOException(Failures.humanise(error))
+        // downloadFile itself returns the latest File snapshot. Consume it immediately instead
+        // of waiting for updateFile: TDLib may deliver that update later (or coalesce it), leaving
+        // the reader with no known local path/window during the most important first read.
+        result.valueOrNull?.let { downloaded ->
+            s.absorb(downloaded)
+            s.revision.value = s.revision.value + 1
+        }
         if (bounded?.deleteFirst == true) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
     }
 
@@ -936,6 +943,12 @@ class TdByteWindow internal constructor(
                 synchronous = false,
             )
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
+            // The probe has its own offset/window too; publish the returned snapshot immediately
+            // so onDiskAt can see its path and byte range without waiting for updateFile.
+            result.valueOrNull?.let { downloaded ->
+                s.absorb(downloaded)
+                s.revision.value = s.revision.value + 1
+            }
         }
         ask(end - start)
         val wait = ProbeWait(System.nanoTime())
