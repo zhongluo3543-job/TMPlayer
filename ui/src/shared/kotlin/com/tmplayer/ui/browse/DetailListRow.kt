@@ -215,11 +215,6 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
                 }
             }
         }
-        if (facts.story == null && facts.pending) {
-            // The provider's words are on their way: hold their room without displacing the
-            // Telegram caption, which is the only summary shown in this overview.
-            StoryPlaceholder(storyLines)
-        }
         val chips = facts.quality != null || facts.size != null || facts.versions != null || facts.progressText != null
         if (chips) {
             FlowRow(
