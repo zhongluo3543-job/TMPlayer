@@ -25,6 +25,7 @@ import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PageQueries
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.QueryCache
 import com.tmplayer.data.QueryKey
 import com.tmplayer.data.ResultGroup
@@ -173,14 +174,17 @@ interface TitleSource {
     suspend fun whereToWatch(title: PosterChoice): WhereToWatch
 
     companion object {
-        val Online = object : TitleSource {
-            override suspend fun titles(query: MetaQuery): PosterChoices =
-                OnlineMetadata.current?.candidates(query) ?: PosterChoices.Off
-
-            override suspend fun whereToWatch(title: PosterChoice): WhereToWatch =
-                OnlineMetadata.current?.whereToWatch(title) ?: WhereToWatch.Off
-        }
+        val Online: TitleSource = OnlineTitles { OnlineMetadata.current }
     }
+}
+
+/** [TitleSource.Online]: TMDB through [metadata], and off in the Google Play build ([PlayPolicy]). */
+class OnlineTitles(private val metadata: () -> OnlineMetadata?) : TitleSource {
+    override suspend fun titles(query: MetaQuery): PosterChoices =
+        if (PlayPolicy.storeBuild) PosterChoices.Off else metadata()?.candidates(query) ?: PosterChoices.Off
+
+    override suspend fun whereToWatch(title: PosterChoice): WhereToWatch =
+        if (PlayPolicy.storeBuild) WhereToWatch.Off else metadata()?.whereToWatch(title) ?: WhereToWatch.Off
 }
 
 /** How the title lookup above the cards stands (HX41). */

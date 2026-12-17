@@ -2,6 +2,7 @@ package com.tmplayer.online
 
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.ParsedName
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.valueOrNull
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
@@ -80,7 +81,8 @@ class OnlineSubtitles(
     private var submakerKept: KeptList? = null
 
     /** Whether this build can reach MSone at all: it has the gateway's key. */
-    val msoneInBuild: Boolean = msoneKey.isNotBlank()
+    private val hasMsoneKey = msoneKey.isNotBlank()
+    val msoneInBuild: Boolean get() = hasMsoneKey && !PlayPolicy.storeBuild
 
     /** Whether the screens offer MSone: a build with the key, and not hidden on this device. */
     val msoneShown: Boolean get() = msoneInBuild && store.now.msoneShown
@@ -571,6 +573,8 @@ class OnlineSubtitles(
      */
     suspend fun msoneStatus(force: Boolean = false): MsoneStatus = msoneLock.withLock {
         val a = store.now
+        // Google Play: never call the gateway.
+        if (PlayPolicy.storeBuild) return@withLock a.msone
         val t = now()
         val age = t - a.msoneCheckedAt
         val due = a.msoneCheckedAt == 0L || age !in 0 until MSONE_CHECK_MS || (force && age !in 0 until MSONE_FORCE_MS)

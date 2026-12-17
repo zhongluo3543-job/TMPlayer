@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.i18n.L
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,5 +60,19 @@ class CopyTagNotesTest {
         // Nothing throws; a name with no known tag adds no line.
         val notes = copyTagNotes(junk.take(5), L.messages)
         assertTrue(notes.isEmpty())
+    }
+
+    @Test
+    fun `the Play build explains no release source, only the formats`() {
+        val s = L.messages
+        val copies = listOf(copy("Film.2026.1080p.WEB-DL.HEVC.HDR10.mkv"), copy("Film.2026.HDRip.Blu-ray.mkv"))
+        PlayPolicy.storeBuild = true
+        try {
+            val notes = copyTagNotes(copies, s)
+            assertEquals(listOf(s.detailCopyTagHevc, s.detailCopyTagHdr("HDR10")), notes)
+        } finally {
+            PlayPolicy.storeBuild = false
+        }
+        assertTrue(copyTagNotes(copies, s).contains(s.detailCopyTagWebDl))
     }
 }

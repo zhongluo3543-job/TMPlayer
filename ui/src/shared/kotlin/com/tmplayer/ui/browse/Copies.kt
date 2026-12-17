@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.PlayPolicy
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1026,7 +1027,9 @@ fun copyTagNotes(copies: List<MediaItem>, s: Messages): List<String> {
     fun note(line: String?) {
         if (line != null && line !in notes) notes.add(line)
     }
-    facts.forEach { f ->
+    // The Play build names no release source: only format notes (codec, colour range).
+    val sourceFacts = if (PlayPolicy.storeBuild) emptyList() else facts
+    sourceFacts.forEach { f ->
         note(
             when (f.source) {
                 "WEB-DL" -> s.detailCopyTagWebDl
