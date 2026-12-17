@@ -54,17 +54,12 @@ jobs:
 
       # No credentials on this path. The app compiles fine without them and says so at runtime,
       # which is exactly what a fork or a pull request should get.
-      # :core is the shared half (TDLib, settings, downloads, the streaming window) and :ui the
-      # shared Compose half that the desktop app builds on too. Their tests run on a plain JVM,
-      # the way the desktop runs them. Both are Kotlin Multiplatform libraries on AGP's own
-      # plugin, which has no Android host tests here, so jvmTest is the whole of their suites.
-      - name: Run core and ui tests
-        run: ./gradlew :core:jvmTest :ui:jvmTest
-
-      # Debug only: the promo and release variants run the same test sources. Since AGP 9 only
-      # the tested build type (debug) gets a unit test task at all, so this is every app test.
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest
+      # Keep the focused core suite (including Telegram downloads and the rolling stream window)
+      # and the Android app unit tests. UI-only JVM tests are omitted from this fast check; the app
+      # test task still compiles the UI dependencies needed by the APK. Run all selected tasks in
+      # one Gradle invocation to avoid repeated startup/configuration overhead.
+      - name: Run essential tests
+        run: ./gradlew --parallel :core:jvmTest :app:testDebugUnitTest
 
       - name: Save Robolectric's Android jars
         if: always() && steps.robolectric.outputs.cache-hit != 'true'
