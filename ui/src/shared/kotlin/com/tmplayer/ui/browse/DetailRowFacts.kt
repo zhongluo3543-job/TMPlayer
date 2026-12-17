@@ -192,7 +192,7 @@ data class DetailRowFacts(
                 certification = extras?.certification?.trim()?.take(8)?.takeIf { it.isNotEmpty() },
                 genres = cleanGenres(extras?.genres),
                 runtime = runtime,
-                story = cleanStory(meta?.episode?.overview?.takeIf { it.isNotBlank() } ?: meta?.overview),
+                story = cleanStory(MediaText.overviewOf(item)),
                 quality = FormatFacts.resolutionOf(item),
                 size = shownSize.ifEmpty { null },
                 versions = if (copies > 1) s.detailVersions(copies) else null,
