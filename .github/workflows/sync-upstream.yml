@@ -54,13 +54,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git push origin "$SYNC_BRANCH"
           if gh pr view "$SYNC_BRANCH" --json number >/dev/null 2>&1; then
             echo "An upstream sync PR already exists for $SYNC_BRANCH."
-          else
-            gh pr create \
-              --base main \
-              --head "$SYNC_BRANCH" \
-              --title "Sync upstream dracu-lah/TMPlayer" \
-              --body "Automated upstream sync from dracu-lah/TMPlayer main. This PR uses a dedicated merge commit and never force-pushes or writes directly to this fork's main branch. Review Android checks and resolve any conflicts before merging."
+            exit 0
           fi
+          git push origin "$SYNC_BRANCH"
+          gh pr create \
+            --base main \
+            --head "$SYNC_BRANCH" \
+            --title "Sync upstream dracu-lah/TMPlayer" \
+            --body "Automated upstream sync from dracu-lah/TMPlayer main. This PR uses a dedicated merge commit and never force-pushes or writes directly to this fork's main branch. Review Android checks and resolve any conflicts before merging."
+          # GITHUB_TOKEN-created PRs do not reliably trigger pull_request workflows; dispatch
+          # the Android gate explicitly for this exact sync branch.
+          gh workflow run android-check.yml --ref "$SYNC_BRANCH"
