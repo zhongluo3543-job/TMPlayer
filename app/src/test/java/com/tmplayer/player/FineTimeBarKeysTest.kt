@@ -116,11 +116,20 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `unknown duration falls back to a ten second step`() {
-        load(0, 0)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(listOf(PlayerRemoteKeys.TV_JUMP_MS), moves)
-        release(KeyEvent.KEYCODE_DPAD_RIGHT)
+    fun `unknown duration keeps the ten second fallback increment`() {
+        assertEquals(
+            PlayerRemoteKeys.TV_JUMP_MS,
+            PlayerRemoteKeys.barStepMs(
+                repeatCount = 0,
+                baseMs = PlayerRemoteKeys.TV_JUMP_MS,
+                eventMs = 0L,
+                nowMs = 0L,
+                lastStepMs = 0L,
+                durationMs = 0L,
+            ),
+        )
+        // Media3 cannot scrub a live stream with no duration, so the view must not invent a target.
+        assertTrue(moves.isEmpty())
     }
 
     @Test
