@@ -28,6 +28,8 @@ jobs:
         run: |
           git remote add upstream https://github.com/dracu-lah/TMPlayer.git
           git fetch upstream main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           echo "UPSTREAM_SHA=$(git rev-parse upstream/main)" >> "$GITHUB_ENV"
           echo "BASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
