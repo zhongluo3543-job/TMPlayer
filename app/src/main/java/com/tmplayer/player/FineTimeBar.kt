@@ -221,7 +221,7 @@ class FineTimeBar @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 val t = tracker ?: return super.onTouchEvent(event)
-                t.move(event.x, (event.y - middle) / density)
+                t.move(event.x, (event.y - middle) / density, BAR_DRAG_SENSITIVITY)
                 t.clamp(0f, width.toFloat())
                 if (event.actionMasked == MotionEvent.ACTION_MOVE) report(t.rate)
                 val handled = passOn(event, t.x, middle)
@@ -268,3 +268,6 @@ private const val MEDIA3_DRAGGED_DP = 16
 /** Android's accessibility scroll actions (AccessibilityNodeInfo.ACTION_SCROLL_FORWARD and BACKWARD). */
 private const val ACTION_SCROLL_FORWARD = 4096
 private const val ACTION_SCROLL_BACKWARD = 8192
+
+/** A 50% gain makes the bar respond more quickly without making fine scrubbing harsher. */
+private const val BAR_DRAG_SENSITIVITY = 1.5f

@@ -57,9 +57,13 @@ object FineScrub {
         var rate: Float = 1f
             private set
 
-        fun move(fingerX: Float, offsetDp: Float): Float {
+        /**
+         * [sensitivity] multiplies horizontal finger travel without changing the fine-scrub bands.
+         * The progress bar uses a modest boost so a shorter thumb movement covers more of a long video.
+         */
+        fun move(fingerX: Float, offsetDp: Float, sensitivity: Float = 1f): Float {
             rate = rate(offsetDp)
-            x += (fingerX - lastX) * rate
+            x += (fingerX - lastX) * rate * sensitivity.coerceAtLeast(0.1f)
             lastX = fingerX
             return x
         }
