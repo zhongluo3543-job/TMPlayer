@@ -470,9 +470,6 @@ class PlayerControls(
         // twentieth of a film, and a phone keyboard strides by it. A TV remote steps 10 s and ramps, one
         // commit a second after the last key ([FineTimeBar.onKeyDown]).
         timeBar.setKeyTimeIncrement(Skip.BAR_MS)
-        // A finger away from the bar scrubs finer; the line over it says how. Phone only: a remote
-        // steps the bar with its keys, which never reach the fine scrub.
-        if (!isTv) (timeBar as? FineTimeBar)?.onRate = ::showScrubRate
         // The remote's 10 s steps and ramp are the television's; a keyboard elsewhere keeps the stride.
         (timeBar as? FineTimeBar)?.remoteSteps = isTv
         // The chapter cuts: see [renderMarks].
@@ -643,84 +640,6 @@ class PlayerControls(
         }
         val minY = (safe?.top ?: 0) + 8 * density
         card.translationY = (top - origin[1] - height - gap).coerceAtLeast(minY)
-    }
-
-    // ---- fine scrubbing ----------------------------------------------------------------------
-
-    /**
-     * The line over the bar while a finger drags it: how to scrub finer, then which slower rate
-     * the finger is at ([FineScrub]). Above the scrub frame when there is one. Fades in and out,
-     * and changes its words with a small pop; with less motion asked for it only appears.
-     */
-    private val scrubHint = android.widget.TextView(root.context).apply {
-        val density = resources.displayMetrics.density
-        // Status text, not a button: bare over the bottom scrim, no card.
-        setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
-        bareShadow()
-        setTextColor(Color.WHITE)
-        textSize = 13f
-        maxLines = 1
-        visibility = View.GONE
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        (root as android.view.ViewGroup).addView(
-            this,
-            android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-    }
-
-    private fun hintMoves(): Boolean =
-        !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
-
-    /** [rate] the finger is scrubbing at, or null once it lifts. */
-    fun showScrubRate(rate: Float?) {
-        val hint = scrubHint
-        hint.animate().cancel()
-        if (rate == null) {
-            if (hint.visibility != View.VISIBLE) return
-            if (!hintMoves()) {
-                hint.visibility = View.GONE
-                return
-            }
-            hint.animate().alpha(0f).setDuration(HINT_FADE_MS).withEndAction { hint.visibility = View.GONE }.start()
-            return
-        }
-        val slowed = FineScrub.hint(rate)
-        hint.text = slowed ?: L.playerScrubFiner
-        hint.setTextColor(if (slowed != null) accent else Color.WHITE)
-        val wasShown = hint.visibility == View.VISIBLE
-        hint.visibility = View.VISIBLE
-        placeScrubHint()
-        if (!hintMoves()) {
-            hint.alpha = 1f
-            hint.scaleX = 1f
-            hint.scaleY = 1f
-            return
-        }
-        if (!wasShown) hint.alpha = 0f
-        hint.scaleX = if (wasShown) 0.9f else 1f
-        hint.scaleY = hint.scaleX
-        hint.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(HINT_FADE_MS).start()
-        // Its width is known after the next layout, for the centring.
-        hint.post { placeScrubHint() }
-    }
-
-    private fun placeScrubHint() {
-        val parent = scrubHint.parent as? View ?: return
-        val bar = IntArray(2)
-        val origin = IntArray(2)
-        timeBar.getLocationInWindow(bar)
-        parent.getLocationInWindow(origin)
-        val density = parent.resources.displayMetrics.density
-        scrubHint.translationX = ((parent.width - scrubHint.width) / 2f).coerceAtLeast(0f)
-        // Over the card when it is up, else over the bar.
-        scrubHint.translationY = if (scrubCard.isShown) {
-            scrubCard.view.translationY - scrubHint.height - 8 * density
-        } else {
-            bar[1] - origin[1] - scrubHint.height - 12 * density
-        }
     }
 
     /**
