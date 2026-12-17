@@ -46,11 +46,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nasm meson ninja-build pkg-config
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37" \
+          # API 37 is not present in the stable SDK channel on all hosted runners.
+          # Install it from the preview/canary-inclusive channel; keep pinned toolchains stable.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install --channel=3 "platforms;android-37"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "build-tools;36.0.0" \
             "ndk;25.2.9519653" \
             "cmake;3.22.1"
+          test -d "$ANDROID_HOME/platforms/android-37"
 
       - name: Configure Telegram and optional metadata credentials
         env:
