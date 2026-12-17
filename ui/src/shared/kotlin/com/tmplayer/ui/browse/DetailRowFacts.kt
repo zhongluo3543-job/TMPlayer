@@ -3,6 +3,7 @@ package com.tmplayer.ui.browse
 import androidx.compose.runtime.Immutable
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MediaText
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.WatchPoint
