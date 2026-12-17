@@ -72,22 +72,53 @@ jobs:
             exit 1
           fi
 
-          missing=()
+          # Install host tools in the runner's workspace. This runner account has no
+          # passwordless sudo, so never attempt a system-wide apt install.
+          TOOLS_ROOT="$RUNNER_TEMP/tmplayer-host-tools"
+          BIN="$TOOLS_ROOT/bin"
+          EXTRACTED="$TOOLS_ROOT/extracted"
+          DEBS="$TOOLS_ROOT/debs"
+          mkdir -p "$BIN" "$EXTRACTED" "$DEBS" \
+            "$TOOLS_ROOT/apt/lists/partial" "$TOOLS_ROOT/apt/cache/archives/partial"
+
+          if ! command -v meson >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1; then
+            python3 -m venv "$TOOLS_ROOT/venv"
+            "$TOOLS_ROOT/venv/bin/python" -m pip install --disable-pip-version-check meson ninja
+            echo "$TOOLS_ROOT/venv/bin" >> "$GITHUB_PATH"
+          fi
+
+          if ! command -v nasm >/dev/null 2>&1 || ! command -v pkg-config >/dev/null 2>&1; then
+            APT_OPTS=(-o "Dir::State::lists=$TOOLS_ROOT/apt/lists" -o "Dir::Cache=$TOOLS_ROOT/apt/cache")
+            apt-get "${APT_OPTS[@]}" update
+            (
+              cd "$DEBS"
+              apt-get "${APT_OPTS[@]}" download nasm pkgconf libpkgconf3
+            )
+            for deb in "$DEBS"/*.deb; do
+              dpkg-deb -x "$deb" "$EXTRACTED"
+            done
+            if ! command -v nasm >/dev/null 2>&1; then
+              install -m 0755 "$EXTRACTED/usr/bin/nasm" "$BIN/nasm"
+            fi
+            if ! command -v pkg-config >/dev/null 2>&1; then
+              install -m 0755 "$EXTRACTED/usr/bin/pkgconf" "$BIN/pkgconf"
+              ln -sf pkgconf "$BIN/pkg-config"
+              PKGCONF_LIB="$(find "$EXTRACTED" -type f -name 'libpkgconf.so*' -printf '%h\n' | sort -u | paste -sd: -)"
+              if [ -n "$PKGCONF_LIB" ]; then
+                echo "LD_LIBRARY_PATH=$PKGCONF_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+              fi
+            fi
+            echo "$BIN" >> "$GITHUB_PATH"
+            export PATH="$BIN:$PATH"
+          fi
+
           for tool in nasm meson ninja pkg-config; do
-            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            if [ "$EUID" -eq 0 ]; then
-              APT=(apt-get)
-            elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-              APT=(sudo -n apt-get)
-            else
-              echo "::error::Missing native tools: ${missing[*]}. Install them on the runner or grant its account passwordless sudo."
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "::error::Could not provision required host tool '$tool' without root access."
               exit 1
             fi
-            "${APT[@]}" update
-            "${APT[@]}" install -y "${missing[@]}"
-          fi
+            "$tool" --version >/dev/null
+          done
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
