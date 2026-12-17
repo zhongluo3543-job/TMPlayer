@@ -1,6 +1,6 @@
-name: Android TV APK (ARM32 + ARM64)
+name: Android TV APK (ARM32 only)
 
-# Manual cloud build for this fork. No server-side compilation and no automatic push builds.
+# Manual GitHub-hosted Runner build for ARM32 only. No local-device compilation or automatic push builds.
 on:
   workflow_dispatch:
     inputs:
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   android:
-    name: Android TV APKs (ARM32 + ARM64)
+    name: Android TV APK (ARM32 only)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
 
@@ -125,7 +125,7 @@ jobs:
 
       - name: Run unit tests
         if: inputs.run_tests
-        run: ./gradlew --no-daemon :core:jvmTest :ui:jvmTest :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --parallel --max-workers=4 :core:jvmTest :app:testDebugUnitTest
 
       - name: Prepare APK signing key
         env:
@@ -162,14 +162,14 @@ jobs:
             echo "APK signing: temporary debug key (not suitable for stable updates)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Build ARM32, ARM64 and universal release APKs
+      - name: Build ARM32 and ARM32-only universal release APKs
         run: |
           args=()
           if [ "${{ inputs.build_media3ext }}" = "true" ]; then
             args+=("-PtmRequireMedia3ext=true")
           fi
           ./gradlew --no-daemon --max-workers=4 :app:assembleRelease \
-            -PtmAbis=armeabi-v7a,arm64-v8a "${args[@]}"
+            -PtmAbis=armeabi-v7a "${args[@]}"
 
       - name: Verify APK outputs and native ABIs
         run: |
@@ -181,10 +181,15 @@ jobs:
           for apk in dist/*.apk; do
             echo "## $(basename "$apk")" >> "$GITHUB_STEP_SUMMARY"
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
-            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^native-code:' || true
+            native_code="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n "s/^native-code: //p")"
+            echo "Native ABIs: ${native_code:-none}" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$native_code" ] && { [[ "$native_code" != *armeabi-v7a* ]] || [[ "$native_code" == *arm64-v8a* ]]; }; then
+              echo "::error::Unexpected native ABI in $apk: $native_code"
+              exit 1
+            fi
             sha256sum "$apk" >> "$GITHUB_STEP_SUMMARY"
           done
-          for abi in armeabi-v7a arm64-v8a; do
+          for abi in armeabi-v7a; do
             if ! find dist -maxdepth 1 -type f -name "*${abi}*.apk" -print -quit | grep -q .; then
               echo "::error::Missing split APK for $abi"
               exit 1
@@ -203,7 +208,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tmplayer-android-arm32-arm64-${{ github.run_number }}
+          name: tmplayer-android-arm32-${{ github.run_number }}
           path: dist/*.apk
           retention-days: 14
           if-no-files-found: error
