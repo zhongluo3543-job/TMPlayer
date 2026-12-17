@@ -356,6 +356,11 @@ class PlayerControls(
     private var scrubStartPositionMs = C.TIME_UNSET
     private var savedSeekParameters: SeekParameters? = null
 
+    // Shared by the remaining player-control tooltip animations; scrub-rate UI is removed.
+    private fun hintMoves(): Boolean =
+        !com.tmplayer.ui.theme.Motion.reduced &&
+            com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
+
     private val hide = Runnable { hideAnimated() }
 
     /** True once a stall has lasted [BUFFERING_SPOKEN_MS] and the play disc says so to a screen reader. */
