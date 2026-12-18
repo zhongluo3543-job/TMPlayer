@@ -14,6 +14,16 @@ on:
         type: boolean
         required: true
         default: true
+      version_name:
+        description: APK version name (blank = automatic development version; e.g. 1.29.3 or 1.29.3-beta.1)
+        type: string
+        required: false
+        default: ''
+      version_code:
+        description: APK version code (blank = derive from version name)
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -211,11 +221,33 @@ jobs:
           fi
 
       - name: Build ARM32 release APKs
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
         run: |
+          set -Eeuo pipefail
           args=()
           if [ "${{ inputs.build_media3ext }}" = "true" ]; then
             args+=("-PtmRequireMedia3ext=true")
           fi
+
+          if [ -n "$VERSION_NAME" ]; then
+            if ! [[ "$VERSION_NAME" =~ ^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.-]+)?(\\+[A-Za-z0-9.-]+)?$ ]]; then
+              echo "::error::Invalid version name: $VERSION_NAME (expected x.y.z, optionally with a suffix)"
+              exit 1
+            fi
+            args+=("-PtmVersionName=$VERSION_NAME")
+          fi
+          if [ -n "$VERSION_CODE" ]; then
+            if ! [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || [ "$VERSION_CODE" -gt 2100000000 ]; then
+              echo "::error::Version code must be a positive integer no greater than 2100000000"
+              exit 1
+            fi
+            args+=("-PtmVersionCode=$VERSION_CODE")
+          fi
+
+          echo "APK version name: ${VERSION_NAME:-automatic development version}" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK version code: ${VERSION_CODE:-derived automatically}" >> "$GITHUB_STEP_SUMMARY"
           ./gradlew --parallel --build-cache --max-workers=4 :app:assembleRelease \
             -PtmAbis=armeabi-v7a "${args[@]}"
 
