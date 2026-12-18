@@ -93,7 +93,7 @@ jobs:
 
           if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
             echo "::error::Android API 37.0 platform was not installed. Available platform packages:"
-            "$SDKMANAGER" --list --channel=3 | grep -E 'platforms;android-37(\\.0)?' || true
+            "$SDKMANAGER" --list --channel=3 | grep -E 'platforms;android-37(\.0)?' || true
             exit 1
           fi
 
@@ -232,14 +232,14 @@ jobs:
           fi
 
           if [ -n "$VERSION_NAME" ]; then
-            if ! [[ "$VERSION_NAME" =~ ^[vV]?[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.-]+)?(\\+[A-Za-z0-9.-]+)?$ ]]; then
+            if ! [[ "$VERSION_NAME" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$ ]]; then
               echo "::error::Invalid version name: $VERSION_NAME (expected x.y.z, optionally with a suffix)"
               exit 1
             fi
             args+=("-PtmVersionName=$VERSION_NAME")
           fi
           if [ -n "$VERSION_CODE" ]; then
-            if ! [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || [ "$VERSION_CODE" -gt 2100000000 ]; then
+            if ! [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] || [ "$VERSION_CODE" -gt 2100000000 ]; then
               echo "::error::Version code must be a positive integer no greater than 2100000000"
               exit 1
             fi
