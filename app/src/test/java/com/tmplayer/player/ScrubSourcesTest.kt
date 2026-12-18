@@ -154,6 +154,7 @@ class ScrubSourcesTest {
                     if (result != null) return@withTimeout result
                     delay(1)
                 }
+                error("unreachable")
             }
         }
         assertFalse(built)
