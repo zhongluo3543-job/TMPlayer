@@ -2238,7 +2238,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         scrubHoldHandler.removeCallbacks(scrubHold)
         if (scrubOnlyActive) {
             controls?.finishRemoteScrub(commit)
-            controls?.hideScrubOnly()
+            controls?.hideScrubOnly(delayMs = 2_000L)
         }
         scrubOnlyActive = false
         scrubHoldKey = KeyEvent.KEYCODE_UNKNOWN
