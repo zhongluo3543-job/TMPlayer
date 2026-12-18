@@ -400,8 +400,14 @@ class PlayerControls(
         container.visibility = View.GONE
     }
 
-    fun beginRemoteScrub(keyCode: Int, downTime: Long): Boolean =
-        (timeBar as? FineTimeBar)?.beginRemoteDragFromActivity(keyCode, downTime) == true
+    fun beginRemoteScrub(keyCode: Int, downTime: Long): Boolean {
+        val bar = timeBar as? FineTimeBar ?: return false
+        // The TV's bare-picture scrub hides the normal row and stops its progress ticker.
+        // Read the player's authoritative playhead at the start of every drag; the bar's cached
+        // position may otherwise still be from before the previous seek.
+        player()?.currentPosition?.takeIf { it >= 0L }?.let(bar::setPosition)
+        return bar.beginRemoteDragFromActivity(keyCode, downTime)
+    }
 
     fun updateRemoteScrubDirection(keyCode: Int) {
         (timeBar as? FineTimeBar)?.updateRemoteDragDirectionFromActivity(keyCode)
