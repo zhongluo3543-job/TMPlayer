@@ -4877,7 +4877,6 @@
     "waits_for_wifi": "Wi-Fi only is on in Settings, so the update waits for Wi-Fi.",
     "you_have": "You have {version}."
   },
-  "Update source": "Update source",
   "watched": {
     "badge": "Watched",
     "clear": "Clear watched",
