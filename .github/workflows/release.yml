@@ -56,6 +56,56 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Android SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          # The self-hosted runner keeps its Android SDK outside the workspace.
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+          SDK_ROOT="$(realpath "$SDK_ROOT")"
+
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -111 2>/dev/null | sort -V | tail -n1)"
+          fi
+          if [ -z "${SDKMANAGER:-}" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --channel=3 --install \
+            "platforms;android-37.0" \
+            "build-tools;36.0.0" \
+            "ndk;25.2.9519653" \
+            "cmake;3.22.1"
+
+          # AGP resolves compileSdk 37 using the android-37 directory name.
+          if [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+
+          for required in \
+            "$SDK_ROOT/platforms/android-37/android.jar" \
+            "$SDK_ROOT/build-tools/36.0.0/aapt" \
+            "$SDK_ROOT/ndk/25.2.9519653/source.properties" \
+            "$SDK_ROOT/cmake/3.22.1"; do
+            if [ ! -e "$required" ]; then
+              echo "::error::Required Android SDK component is missing: $required"
+              exit 1
+            fi
+          done
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "Android SDK: $SDK_ROOT"
+          "$SDKMANAGER" --version
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
@@ -104,7 +154,6 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q nasm meson ninja-build
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" "cmake;3.22.1" > /dev/null
 
       - name: Build FFmpeg extension
         run: JOBS=4 scripts/build-media3ext.sh
