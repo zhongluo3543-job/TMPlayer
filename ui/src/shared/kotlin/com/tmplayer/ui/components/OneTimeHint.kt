@@ -90,11 +90,13 @@ fun OneTimeHint(
         if (!visible) {
             active = false
         } else if (!active && allowed && slot.claim(id)) {
-            active = true
+            // Persist the impression before drawing the hint. The UI becoming visible is the
+            // observable event tests and the next screen visit rely on; exposing it first lets
+            // the hint be seen while its one-time count is still zero.
             if (!counted) {
-                counted = true
-                val _ = runCatching { settings.bumpHint(id) }
+                counted = runCatching { settings.bumpHint(id) }.isSuccess
             }
+            active = true
         }
     }
     if (active) {
