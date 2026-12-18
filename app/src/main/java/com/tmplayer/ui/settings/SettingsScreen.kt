@@ -3889,7 +3889,7 @@ fun SettingsScreen(
                     // Compose has had a frame to remove the row. The focus hand-off above still
                     // happens while the source row is composed.
                     withTimeoutOrNull(5_000) {
-                        snapshotFlow { storedFavorites.isEmpty() }.first { it }
+                        snapshotFlow { com.tmplayer.data.KidsLock.favourites(storedFavorites, allowedChats).isEmpty() }.first { it }
                         withFrameNanos { }
                     }
                     toast(s.settingsFavouritesCleared(count), ToastKind.Success, byPress = true)
