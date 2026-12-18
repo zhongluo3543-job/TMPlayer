@@ -232,7 +232,7 @@ jobs:
           fi
 
           if [ -n "$VERSION_NAME" ]; then
-            if ! [[ "$VERSION_NAME" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$ ]]; then
+            if ! [[ "$VERSION_NAME" =~ ^[v]?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?(\+[A-Za-z0-9.-]+)?$ ]]; then
               echo "::error::Invalid version name: $VERSION_NAME (expected x.y.z, optionally with a suffix)"
               exit 1
             fi
