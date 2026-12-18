@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play tải về, rồi TMPlayer hỏi trước khi khởi động lại",
     "update_notify": "Báo cho tôi khi có phiên bản mới",
     "update_notify_detail": "Kiểm tra sáu giờ một lần. Không có gì được tải hay cài đặt khi bạn chưa đồng ý",
+    "update_source": "Nguồn cập nhật",
     "updates": "Cập nhật",
     "value_and_detail": "{value}. {detail}",
     "version": "Phiên bản",
