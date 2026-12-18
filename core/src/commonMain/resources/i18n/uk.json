@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play завантажить оновлення, а TMPlayer запитає перед перезапуском",
     "update_notify": "Повідомляти про вихід нової версії",
     "update_notify_detail": "Перевіряє кожні шість годин. Нічого не завантажується й не встановлюється без вас",
+    "update_source": "Джерело оновлення",
     "updates": "Оновлення",
     "value_and_detail": "{value}. {detail}",
     "version": "Версія",
