@@ -3984,6 +3984,7 @@
     "up_to_date": "TMPlayer {version}-ই সবচেয়ে নতুন সংস্করণ",
     "update_detail": "GitHub থেকে {size} ডাউনলোড হয়, তারপর Android আপনাকে নিশ্চিত করতে বলে",
     "update_detail_store": "Google Play এটি ডাউনলোড করে, তারপর রিস্টার্টের আগে TMPlayer জিজ্ঞেস করে",
+    "update_source": "আপডেটের উৎস",
     "update_notify": "নতুন সংস্করণ এলে জানান",
     "update_notify_detail": "প্রতি ছয় ঘণ্টায় দেখে। আপনার অনুমতি ছাড়া কিছু ডাউনলোড বা ইনস্টল হয় না",
     "updates": "আপডেট",
