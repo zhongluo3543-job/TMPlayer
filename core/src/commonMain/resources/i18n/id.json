@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play mengunduhnya, lalu TMPlayer bertanya sebelum dimulai ulang",
     "update_notify": "Beri tahu saat versi baru tersedia",
     "update_notify_detail": "Memeriksa tiap enam jam. Tidak ada yang diunduh atau dipasang tanpa izinmu",
+    "update_source": "Sumber pembaruan",
     "updates": "Pembaruan",
     "value_and_detail": "{value}. {detail}",
     "version": "Versi",
