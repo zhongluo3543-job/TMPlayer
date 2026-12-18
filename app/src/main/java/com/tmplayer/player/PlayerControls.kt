@@ -344,10 +344,12 @@ class PlayerControls(
     private var shown = container.visibility == View.VISIBLE
     private val scrubOnlyVisibility = LinkedHashMap<View, Int>()
     private var scrubOnly = false
+    private val hideScrubOnlyAfterDelay = Runnable { restoreScrubOnly() }
 
     /** Show only the timeline, hiding every sibling on the path to the bar. */
     fun showScrubOnly(): Boolean {
         if (!isTv || shown || scrubOnly || container !is ViewGroup) return false
+        container.removeCallbacks(hideScrubOnlyAfterDelay)
         container.removeCallbacks(hide)
         container.removeCallbacks(tick)
         scrubOnlyVisibility.clear()
@@ -372,8 +374,18 @@ class PlayerControls(
         return true
     }
 
-    /** Restore the exact visibility state, leaving the regular transport controls hidden. */
-    fun hideScrubOnly() {
+    /** Hide the timeline now, or keep it visible for [delayMs] after a held-key drag ends. */
+    fun hideScrubOnly(delayMs: Long = 0L) {
+        container.removeCallbacks(hideScrubOnlyAfterDelay)
+        if (!scrubOnly) return
+        if (delayMs > 0L) {
+            container.postDelayed(hideScrubOnlyAfterDelay, delayMs)
+            return
+        }
+        restoreScrubOnly()
+    }
+
+    private fun restoreScrubOnly() {
         if (!scrubOnly) return
         scrubOnlyVisibility.forEach { (view, visibility) -> view.visibility = visibility }
         scrubOnlyVisibility.clear()
