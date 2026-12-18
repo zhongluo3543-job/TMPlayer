@@ -3986,6 +3986,7 @@
     "update_detail_store": "Stáhne ho Google Play a TMPlayer se před restartem zeptá",
     "update_notify": "Upozornit, když vyjde nová verze",
     "update_notify_detail": "Kontroluje každých šest hodin. Nic se nestahuje ani neinstaluje bez vás",
+    "update_source": "Zdroj aktualizací",
     "updates": "Aktualizace",
     "value_and_detail": "{value}. {detail}",
     "version": "Verze",
