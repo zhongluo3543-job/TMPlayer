@@ -3975,6 +3975,7 @@
     "update_detail_store": "Google Play downloads it, then TMPlayer asks before it restarts",
     "update_notify": "Tell me when a new version is out",
     "update_notify_detail": "Looks every six hours. Nothing is downloaded or installed without you",
+    "update_source": "Update source",
     "updates": "Updates",
     "value_and_detail": "{value}. {detail}",
     "version": "Version",
@@ -4002,8 +4003,7 @@
     "wheel_seeks_on": "The wheel skips 10 s; Shift and the wheel change the volume",
     "wifi_only": "Wi-Fi only",
     "wifi_only_off": "Off: a large video warns you once before it starts on mobile data",
-    "wifi_only_on": "Videos you haven't downloaded won't play on mobile data, and downloads wait for Wi-Fi",
-    "update_source": "Update source"
+    "wifi_only_on": "Videos you haven't downloaded won't play on mobile data, and downloads wait for Wi-Fi"
   },
   "setup": {
     "appearance_body": "Pick a theme and how large things are drawn. The screen changes as you choose.",
