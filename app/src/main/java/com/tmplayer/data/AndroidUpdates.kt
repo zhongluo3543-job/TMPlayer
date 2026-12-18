@@ -108,6 +108,30 @@ fun Updates.unknownSourcesIntent(context: Context): Intent =
         Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+/**
+ * Opens the install-source setting on TV builds with OEM fallback. Some TV Settings apps do not
+ * expose the package-scoped screen even though they accept the generic action.
+ */
+fun Updates.openUnknownSourcesSettings(context: Context): Boolean {
+    val app = context.applicationContext
+    val packageUri = android.net.Uri.parse("package:${app.packageName}")
+    val flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    val candidates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        listOf(
+            Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).setData(packageUri),
+            Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(packageUri),
+            Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
+        )
+    } else {
+        listOf(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+    }
+    for (intent in candidates) {
+        if (runCatching { app.startActivity(intent.addFlags(flags)) }.isSuccess) return true
+    }
+    return false
+}
+
 
 /**
  * The Android install's update repository. An empty value means the built-in upstream source;

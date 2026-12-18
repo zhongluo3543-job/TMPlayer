@@ -2739,8 +2739,11 @@ internal fun MediaCard(
     // This video's correction alone, from the screen's one collector ([LocalTileShared]).
     val renamed = com.tmplayer.ui.components.rememberCorrection(item.id)?.title
     val named = if (poster) remember(item, renamed) { SeriesShelf.posterTitle(item) } else tileTitle(item)
+    // Wide video tiles identify the Telegram post by its message caption, not the uploaded filename.
+    // Film posters keep their parsed title; a post without a caption falls back to the file title.
+    val summary = item.caption.trim().takeIf { it.isNotEmpty() }
     VideoTile(
-        title = title ?: named,
+        title = title ?: if (poster) named else summary ?: named,
         // An 18+ video: the first press reveals it, focus stays on the card, the next opens it (LG7).
         onClick = remember(item, onClick) { { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, onClick) } },
         onLongClick = onLongClick,

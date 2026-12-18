@@ -75,13 +75,13 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `one press moves exactly one percent in either direction`() {
+    fun `one press moves exactly two percent in either direction`() {
         val duration = 120 * 60_000L
         val start = 10 * 60_000L
-        val onePercent = duration / 100
+        val twoPercent = duration / 50
         load(duration, start)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(start + onePercent, moves.last())
+        assertEquals(start + twoPercent, moves.last())
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals(start, moves.last())
         release(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -89,15 +89,15 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `held arrows repeat one percent steps at a safe pace and commit once`() {
+    fun `held arrows repeat two percent steps at a safe pace and commit once`() {
         val duration = 120 * 60_000L
         load(duration, 0)
         hold(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 10)
         assertTrue("nothing commits while held", commits.isEmpty())
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals("release commits exactly once", 1, commits.size)
-        // 50 ms repeats are accepted every 150 ms; each accepted repeat is one percent.
-        assertEquals(duration / 100 * 4, commits.single())
+        // 50 ms repeats are accepted every 150 ms; each accepted repeat is two percent.
+        assertEquals(duration / 50 * 4, commits.single())
     }
 
     @Test
@@ -110,9 +110,9 @@ class FineTimeBarKeysTest {
         val now = SystemClock.uptimeMillis()
         // A repeat created 300 ms ago is stale and must not move the seek target.
         bar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(down, now - 300, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1))
-        assertEquals(listOf(duration / 100), moves)
+        assertEquals(listOf(duration / 50), moves)
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(listOf(duration / 100), commits)
+        assertEquals(listOf(duration / 50), commits)
     }
 
     @Test
@@ -133,7 +133,7 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `TalkBack scroll remains ten seconds and does not change the one percent key step`() {
+    fun `TalkBack scroll remains ten seconds and does not change the two percent key step`() {
         load(120 * 60_000L, 0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -145,7 +145,7 @@ class FineTimeBarKeysTest {
         bar.setPosition(0)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(listOf(72_000L), commits)
+        assertEquals(listOf(144_000L), commits)
     }
 
     @Test

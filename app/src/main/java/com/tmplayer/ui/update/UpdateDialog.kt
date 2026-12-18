@@ -49,7 +49,7 @@ import com.tmplayer.data.canInstall
 import com.tmplayer.data.downloadAndInstall
 import com.tmplayer.data.points
 import com.tmplayer.data.release
-import com.tmplayer.data.unknownSourcesIntent
+import com.tmplayer.data.openUnknownSourcesSettings
 import com.tmplayer.data.workPausedByInstall
 import com.tmplayer.data.updateScheduler
 import com.tmplayer.i18n.L
@@ -139,7 +139,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
             // A second press while it runs does nothing: one download, one install.
             state.busy() -> Unit
             offer != null && !allowed -> {
-                val _ = runCatching { context.startActivity(Updates.unknownSourcesIntent(context)) }
+                Updates.openUnknownSourcesSettings(context)
             }
             // Outlives the dialog: Back on a remote closes it, and the download carries on, with
             // the rail item there to reopen it. The install after it too.

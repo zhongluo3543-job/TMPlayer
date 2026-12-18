@@ -170,7 +170,7 @@ class FineTimeBar @JvmOverloads constructor(
     }
 
     /**
-     * Left and Right on the focused bar move by exactly one percent of the current video's duration
+     * Left and Right on the focused bar move by exactly two percent of the current video's duration
      * per accepted press. Repeats are paced and stale queued repeats are ignored.
      */
     var remoteSteps = false
