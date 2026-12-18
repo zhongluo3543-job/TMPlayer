@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play indirir, sonra TMPlayer yeniden başlamadan önce sorar",
     "update_notify": "Yeni sürüm çıkınca haber ver",
     "update_notify_detail": "Altı saatte bir bakar. Sensiz hiçbir şey indirilmez ya da kurulmaz",
+    "update_source": "Güncelleme kaynağı",
     "updates": "Güncellemeler",
     "value_and_detail": "{value}. {detail}",
     "version": "Sürüm",
