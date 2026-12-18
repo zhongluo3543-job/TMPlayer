@@ -2074,7 +2074,6 @@
     "tile_watching": "قيد المشاهدة: {count}",
     "unfold": "إلغاء الطي",
     "update": "تحديث",
-    "update_source": "مصدر التحديث",
     "update_waiting": "يوجد تحديث جاهز",
     "watch": "مشاهدة",
     "you": "أنت"
@@ -3987,6 +3986,7 @@
     "update_detail_store": "ينزّله Google Play، ثم يسألك TMPlayer قبل أن يعيد التشغيل",
     "update_notify": "أعلمني عند صدور إصدار جديد",
     "update_notify_detail": "يتحقق كل ست ساعات. لا يُنزَّل أو يُثبَّت شيء دون موافقتك",
+    "update_source": "مصدر التحديث",
     "updates": "التحديثات",
     "value_and_detail": "{value}. {detail}",
     "version": "الإصدار",
