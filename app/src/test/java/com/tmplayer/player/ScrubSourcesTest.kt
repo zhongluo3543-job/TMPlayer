@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -142,7 +144,19 @@ class ScrubSourcesTest {
         PreviewStore.keep(key, 40_000, jpeg())
         val source = frames(durationMs = 0)
         assertEquals(40_000L, ask(source, 45_000)!!.atMs)
-        assertEquals(false, kotlinx.coroutines.runBlocking { source.build(45_000) })
+
+        // request() delivers its callback just before its coroutine completes. build() correctly
+        // returns null while that scrub is still active, so wait for the documented idle result.
+        val built = kotlinx.coroutines.runBlocking {
+            withTimeout(5_000) {
+                while (true) {
+                    val result = source.build(45_000)
+                    if (result != null) return@withTimeout result
+                    delay(1)
+                }
+            }
+        }
+        assertFalse(built)
         assertEquals(setOf(40_000L), PreviewStore.slots(key))
     }
 
