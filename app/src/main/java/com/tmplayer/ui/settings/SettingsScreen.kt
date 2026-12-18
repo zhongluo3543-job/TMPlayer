@@ -529,9 +529,16 @@ fun SettingsScreen(
     val lastChatId by settings.lastChatId.collectAsStateWithLifecycle(initialValue = 0L)
     // Both only reach the screen on a phone, but they are read here with the rest so the Appearance
     // rows are plain state readers like every other row rather than each holding a collector.
-    val themeChoice by settings.themeChoice.collectAsStateWithLifecycle(
+    val storedThemeChoice by settings.themeChoice.collectAsStateWithLifecycle(
         initialValue = ThemeChoice.Default,
     )
+    // Reflect a remote's theme choice in this composition immediately; the DataStore flow is the
+    // source of truth and clears the optimistic value as soon as its write is observed.
+    var pendingThemeChoice by remember { mutableStateOf<ThemeChoice?>(null) }
+    val themeChoice = pendingThemeChoice ?: storedThemeChoice
+    LaunchedEffect(storedThemeChoice) {
+        if (pendingThemeChoice == storedThemeChoice) pendingThemeChoice = null
+    }
     val dynamicColour by settings.dynamicColour.collectAsStateWithLifecycle(initialValue = false)
     val pureBlack by settings.pureBlack.collectAsStateWithLifecycle(initialValue = false)
     val accent by settings.accent.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.Accent.Default)
@@ -1403,7 +1410,10 @@ fun SettingsScreen(
                     if (touch) {
                         ThemePicker(
                             current = themeChoice,
-                            onPick = { scope.launch { settings.setThemeChoice(it) } },
+                            onPick = { next ->
+                                pendingThemeChoice = next
+                                scope.launch { settings.setThemeChoice(next) }
+                            },
                         )
                     } else {
                         // Segments are a thumb control and cannot be reached with a D-pad. The stepper is
@@ -1417,9 +1427,16 @@ fun SettingsScreen(
                             canIncrease = themeChoice.ordinal < ThemeChoice.entries.lastIndex,
                             onStep = { direction ->
                                 val next = ThemeChoice.entries.getOrNull(themeChoice.ordinal + direction)
-                                if (next != null) scope.launch { settings.setThemeChoice(next) }
+                                if (next != null) {
+                                    pendingThemeChoice = next
+                                    scope.launch { settings.setThemeChoice(next) }
+                                }
                             },
-                            onWrap = { scope.launch { settings.setThemeChoice(ThemeChoice.entries.first()) } },
+                            onWrap = {
+                                val next = ThemeChoice.entries.first()
+                                pendingThemeChoice = next
+                                scope.launch { settings.setThemeChoice(next) }
+                            },
                         )
                     }
                 }
@@ -3868,6 +3885,13 @@ fun SettingsScreen(
                     // under it, or the posters switch, or up to Choose chats.
                     if (remoteHere) handOnFrom("clear_favourites", listOf(clearHistoryRow, postersRow), listOf(chooseChatsRow))
                     settings.clearFavorites(allowedChats)
+                    // Wait until this screen's DataStore collector has observed the empty set and
+                    // Compose has had a frame to remove the row. The focus hand-off above still
+                    // happens while the source row is composed.
+                    withTimeoutOrNull(5_000) {
+                        snapshotFlow { storedFavorites.isEmpty() }.first { it }
+                        withFrameNanos { }
+                    }
                     toast(s.settingsFavouritesCleared(count), ToastKind.Success, byPress = true)
                 }
             },
