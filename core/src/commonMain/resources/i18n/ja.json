@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Playがダウンロードし、再起動の前にTMPlayerが確認します",
     "update_notify": "新しいバージョンを通知",
     "update_notify_detail": "6時間ごとに確認します。ご自身の操作なしにダウンロードやインストールはされません",
+    "update_source": "更新元",
     "updates": "アップデート",
     "value_and_detail": "{value}。{detail}",
     "version": "バージョン",
