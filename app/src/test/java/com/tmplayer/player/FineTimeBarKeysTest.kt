@@ -87,26 +87,15 @@ class FineTimeBarKeysTest {
     }
 
     @Test
-    fun `long hold drags smoothly by track position and commits only on release`() {
+    fun `long hold keeps moving without repeat gaps and commits on release`() {
         val duration = 120 * 60_000L
         val start = duration / 2
         load(duration, start)
         val down = SystemClock.uptimeMillis()
         press(KeyEvent.KEYCODE_DPAD_RIGHT, eventTime = down)
-        idle(550)
-        val now = SystemClock.uptimeMillis()
-        bar.onKeyDown(
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent(down, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1),
-        )
-        for (repeat in 2..10) {
-            idle(100)
-            val repeatAt = SystemClock.uptimeMillis()
-            bar.onKeyDown(
-                KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent(down, repeatAt, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat),
-            )
-        }
+        // The scheduled long-press transition starts the drag without needing repeat events.
+        // Keep holding beyond the old idle timeout: the thumb must continue moving without a pause.
+        idle(1_400)
         assertTrue("the preview thumb keeps moving while held", moves.size > 10)
         assertTrue("the thumb follows the track to the right", moves.last() > start)
         assertTrue("the player is not committed during the drag", commits.isEmpty())

@@ -46,17 +46,21 @@ class FineTimeBar @JvmOverloads constructor(
     private var remoteDragX = 0f
     private var remoteDragDownTime = 0L
     private var remoteDragLastFrameAt = 0L
-    private var remoteDragLastKeyAt = 0L
     private val remoteDragHandler = Handler(Looper.getMainLooper())
+    private val remoteLongPress = Runnable {
+        val keyCode = pendingRemoteKeyCode
+        if (!remoteDragActive && keyCode != KeyEvent.KEYCODE_UNKNOWN) {
+            remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+            val now = SystemClock.uptimeMillis()
+            startRemoteDrag(KeyEvent(pendingRemoteDownTime, now, KeyEvent.ACTION_DOWN, keyCode, 1))
+        }
+    }
     private val remoteDragFrame = object : Runnable {
         override fun run() {
             if (!remoteDragActive) return
             val now = SystemClock.uptimeMillis()
-            if (now - remoteDragLastKeyAt > REMOTE_DRAG_IDLE_MS) {
-                finishRemoteDrag(commit = true)
-                return
-            }
-            val elapsed = (now - remoteDragLastFrameAt).coerceIn(0L, REMOTE_DRAG_MAX_FRAME_MS)
+            // Use real elapsed time so a delayed UI frame catches up instead of slowing the drag.
+            val elapsed = (now - remoteDragLastFrameAt).coerceAtLeast(0L)
             remoteDragLastFrameAt = now
             val (left, right) = trackBounds()
             val speed = (right - left) / REMOTE_DRAG_TRAVERSE_MS
@@ -209,17 +213,19 @@ class FineTimeBar @JvmOverloads constructor(
         }
         if (remoteDragActive) {
             remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-            remoteDragLastKeyAt = event.eventTime
             return true
         }
         if (event.repeatCount == 0) {
+            clearPendingRemoteKey()
             pendingRemoteKeyCode = keyCode
             pendingRemoteDownTime = event.downTime
             pendingRemoteBecameDrag = false
+            remoteDragHandler.postDelayed(remoteLongPress, REMOTE_DRAG_HOLD_MS)
             return true
         }
         if (pendingRemoteKeyCode != keyCode) return true
         if (event.eventTime - pendingRemoteDownTime >= REMOTE_DRAG_HOLD_MS) {
+            remoteDragHandler.removeCallbacks(remoteLongPress)
             remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
             if (startRemoteDrag(event)) return true
         }
@@ -230,6 +236,7 @@ class FineTimeBar @JvmOverloads constructor(
         if (!remoteSteps || !isHorizontalArrow(keyCode) || pendingRemoteKeyCode != keyCode) {
             return super.onKeyUp(keyCode, event)
         }
+        remoteDragHandler.removeCallbacks(remoteLongPress)
         if (pendingRemoteBecameDrag) {
             if (remoteDragActive) finishRemoteDrag(commit = true)
         } else {
@@ -270,7 +277,6 @@ class FineTimeBar @JvmOverloads constructor(
         remoteDragActive = true
         pendingRemoteBecameDrag = true
         remoteDragDownTime = event.downTime
-        remoteDragLastKeyAt = event.eventTime
         remoteDragLastFrameAt = SystemClock.uptimeMillis()
         remoteDragX = positionX(positionMs)
         dispatchRemoteTouch(MotionEvent.ACTION_DOWN, remoteDragX, event.eventTime)
@@ -291,6 +297,7 @@ class FineTimeBar @JvmOverloads constructor(
 
     private fun finishRemoteDrag(commit: Boolean) {
         if (!remoteDragActive) return
+        remoteDragHandler.removeCallbacks(remoteLongPress)
         remoteDragHandler.removeCallbacks(remoteDragFrame)
         remoteDragActive = false
         dispatchRemoteTouch(
@@ -302,6 +309,7 @@ class FineTimeBar @JvmOverloads constructor(
     }
 
     private fun clearPendingRemoteKey() {
+        remoteDragHandler.removeCallbacks(remoteLongPress)
         pendingRemoteKeyCode = KeyEvent.KEYCODE_UNKNOWN
         pendingRemoteDownTime = 0L
         pendingRemoteBecameDrag = false
@@ -328,9 +336,7 @@ class FineTimeBar @JvmOverloads constructor(
 
 /** Media3's DefaultTimeBar defaults, for a bar whose XML leaves one out. */
 private const val REMOTE_DRAG_HOLD_MS = 500L
-private const val REMOTE_DRAG_IDLE_MS = 650L
 private const val REMOTE_DRAG_FRAME_MS = 16L
-private const val REMOTE_DRAG_MAX_FRAME_MS = 32L
 // Match the former 2%-per-150 ms rate, but move the physical thumb continuously in track pixels.
 private const val REMOTE_DRAG_TRAVERSE_MS = 7_500f
 

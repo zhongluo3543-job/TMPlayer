@@ -41,11 +41,11 @@ import com.tmplayer.ui.components.haptic
  * picture jump on their own, the activity's business; here they matter once the row is up, where
  * a row that opened onto play or pause made scrubbing a two-step trip: Up to the bar, then the
  * arrow. Opening onto the bar means left and right stride it the moment the row appears, with
- * the buttons one press Down away. On a TV the bar steps 10 s a press, the bare picture's jump; held,
- * it ramps up through larger steps ([FineTimeBar]). The bar folds a burst of presses into one
- * committed seek, which matters here more than in most
- * players: every committed seek moves TDLib's streaming download window, so ten presses landing
- * as one seek is nine downloads not restarted. [okOnTimeBar] gives OK on the focused bar the
+ * the buttons one press Down away. A short press nudges the bar; a long press moves its thumb
+ * continuously along the track, and release seeks to the final position ([FineTimeBar]). The bar
+ * commits once per gesture, which matters here more than in most
+ * players: every committed seek moves TDLib's streaming download window, so a long hold does not
+ * restart that window at every remote repeat. [okOnTimeBar] gives OK on the focused bar the
  * Netflix meaning, play or pause, unless a scrub is mid-flight, in which case the bar itself
  * takes the press and commits.
  *
