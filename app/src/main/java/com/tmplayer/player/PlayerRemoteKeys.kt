@@ -59,9 +59,8 @@ object PlayerRemoteKeys {
     }
 
     /**
-     * A step on the focused seek bar: exactly two percent of the current video's duration per
-     * accepted press. Held-key repeats are paced by [MIN_REPEAT_JUMP_MS], stale queued repeats are
-     * dropped, and streams with no known duration fall back to [baseMs].
+     * The short-press nudge on the focused seek bar: two percent of the duration. A long hold is
+     * handled as a pixel-based drag by [FineTimeBar], not as repeated time increments.
      */
     fun barStepMs(repeatCount: Int, baseMs: Long, eventMs: Long, nowMs: Long, lastStepMs: Long, durationMs: Long): Long {
         if (repeatCount > 0 && nowMs - eventMs > STALE_REPEAT_MS) return 0L

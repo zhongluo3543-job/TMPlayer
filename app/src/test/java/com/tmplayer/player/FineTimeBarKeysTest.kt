@@ -38,6 +38,11 @@ class FineTimeBarKeysTest {
         bar = FineTimeBar(activity)
         bar.remoteSteps = true
         root.addView(bar, FrameLayout.LayoutParams(960, 48))
+        bar.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(48, android.view.View.MeasureSpec.EXACTLY),
+        )
+        bar.layout(0, 0, 960, 48)
         bar.setKeyTimeIncrement(Skip.BAR_MS)
         bar.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(timeBar: TimeBar, position: Long) { moves += position }
@@ -65,15 +70,6 @@ class FineTimeBarKeysTest {
         bar.onKeyUp(keyCode, KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
-    private fun hold(keyCode: Int, repeats: Int, everyMs: Long = 50) {
-        val down = SystemClock.uptimeMillis()
-        for (repeat in 0 until repeats) {
-            val now = SystemClock.uptimeMillis()
-            bar.onKeyDown(keyCode, KeyEvent(down, now, KeyEvent.ACTION_DOWN, keyCode, repeat))
-            idle(everyMs)
-        }
-    }
-
     @Test
     fun `one press moves exactly two percent in either direction`() {
         val duration = 120 * 60_000L
@@ -81,23 +77,42 @@ class FineTimeBarKeysTest {
         val twoPercent = duration / 50
         load(duration, start)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(start + twoPercent, moves.last())
+        release(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("a short press keeps the quick two-percent nudge", listOf(start + twoPercent), commits)
+        bar.setPosition(start + twoPercent)
+        commits.clear()
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(start, moves.last())
         release(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals("release commits the scrub once", listOf(start), commits)
+        assertEquals("the reverse tap returns to the starting position", listOf(start), commits)
     }
 
     @Test
-    fun `held arrows repeat two percent steps at a safe pace and commit once`() {
+    fun `long hold drags smoothly by track position and commits only on release`() {
         val duration = 120 * 60_000L
-        load(duration, 0)
-        hold(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 10)
-        assertTrue("nothing commits while held", commits.isEmpty())
+        val start = duration / 2
+        load(duration, start)
+        val down = SystemClock.uptimeMillis()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, eventTime = down)
+        idle(550)
+        val now = SystemClock.uptimeMillis()
+        bar.onKeyDown(
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent(down, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1),
+        )
+        for (repeat in 2..10) {
+            idle(100)
+            val repeatAt = SystemClock.uptimeMillis()
+            bar.onKeyDown(
+                KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent(down, repeatAt, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat),
+            )
+        }
+        assertTrue("the preview thumb keeps moving while held", moves.size > 10)
+        assertTrue("the thumb follows the track to the right", moves.last() > start)
+        assertTrue("the player is not committed during the drag", commits.isEmpty())
+        val landing = moves.last()
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals("release commits exactly once", 1, commits.size)
-        // 50 ms repeats are accepted every 150 ms; each accepted repeat is two percent.
-        assertEquals(duration / 50 * 4, commits.single())
+        assertEquals("release commits the landing position once", listOf(landing), commits)
     }
 
     @Test
@@ -108,9 +123,9 @@ class FineTimeBarKeysTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT, eventTime = down)
         idle(400)
         val now = SystemClock.uptimeMillis()
-        // A repeat created 300 ms ago is stale and must not move the seek target.
+        // A queued repeat that was generated too early cannot turn this tap into a drag.
         bar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(down, now - 300, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1))
-        assertEquals(listOf(duration / 50), moves)
+        assertTrue("no scrub starts before the long-press threshold", moves.isEmpty())
         release(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(duration / 50), commits)
     }

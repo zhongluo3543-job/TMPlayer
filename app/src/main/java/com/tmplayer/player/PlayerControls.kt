@@ -477,7 +477,7 @@ class PlayerControls(
         glass.attach(pieces.mapNotNull { root.findViewById(it) }) { it.id in discs }
 
         // TalkBack keeps its fixed scroll increment. Left and Right on the focused bar use
-        // one percent of the current video's duration on every form factor.
+        // short presses nudge by two percent; a hold drags the thumb continuously by track position.
         timeBar.setKeyTimeIncrement(Skip.BAR_MS)
         (timeBar as? FineTimeBar)?.remoteSteps = true
         // The chapter cuts: see [renderMarks].
@@ -500,13 +500,13 @@ class PlayerControls(
                 if (!isTv) onGesture(timeBar, Haptic.GestureStart)
                 container.removeCallbacks(hide)
                 renderClock(position)
-                preview(position)
+                preview(position, pictures = !isTv)
                 updateLiveScrub(position)
             }
 
             override fun onScrubMove(bar: TimeBar, position: Long) {
                 renderClock(position)
-                preview(position)
+                preview(position, pictures = !isTv)
                 updateLiveScrub(position)
             }
 
@@ -1624,6 +1624,9 @@ class PlayerControls(
     }
 
     private fun updateLiveScrub(position: Long) {
+        // On TV, scrubbing is preview-only until release. Seeking on every repeat makes
+        // network-backed Telegram streams repeatedly restart their read window and visibly stall.
+        if (isTv) return
         val exo = player() as? ExoPlayer ?: return
         if (canLiveScrub(position)) {
             if (!liveScrubActive) {

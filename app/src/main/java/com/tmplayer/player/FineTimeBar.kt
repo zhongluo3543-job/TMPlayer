@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.graphics.Region
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.KeyEvent
@@ -36,8 +38,33 @@ class FineTimeBar @JvmOverloads constructor(
     /** The increment set from outside, for TalkBack's scroll actions; a key's step is set around it. */
     private var accessibilityIncrementMs = 0L
     private var durationMs = 0L
-    private var lastKeyStepAt = 0L
-    private var remoteKeyScrubbing = false
+    private var pendingRemoteKeyCode = KeyEvent.KEYCODE_UNKNOWN
+    private var pendingRemoteDownTime = 0L
+    private var pendingRemoteBecameDrag = false
+    private var remoteDragActive = false
+    private var remoteDragDirection = 0
+    private var remoteDragX = 0f
+    private var remoteDragDownTime = 0L
+    private var remoteDragLastFrameAt = 0L
+    private var remoteDragLastKeyAt = 0L
+    private val remoteDragHandler = Handler(Looper.getMainLooper())
+    private val remoteDragFrame = object : Runnable {
+        override fun run() {
+            if (!remoteDragActive) return
+            val now = SystemClock.uptimeMillis()
+            if (now - remoteDragLastKeyAt > REMOTE_DRAG_IDLE_MS) {
+                finishRemoteDrag(commit = true)
+                return
+            }
+            val elapsed = (now - remoteDragLastFrameAt).coerceIn(0L, REMOTE_DRAG_MAX_FRAME_MS)
+            remoteDragLastFrameAt = now
+            val (left, right) = trackBounds()
+            val speed = (right - left) / REMOTE_DRAG_TRAVERSE_MS
+            remoteDragX = (remoteDragX + remoteDragDirection.toFloat() * speed * elapsed.toFloat()).coerceIn(left, right)
+            dispatchRemoteTouch(MotionEvent.ACTION_MOVE, remoteDragX, now)
+            remoteDragHandler.postDelayed(this, REMOTE_DRAG_FRAME_MS)
+        }
+    }
 
     override fun setKeyTimeIncrement(time: Long) {
         accessibilityIncrementMs = time
@@ -170,46 +197,120 @@ class FineTimeBar @JvmOverloads constructor(
     }
 
     /**
-     * Left and Right on the focused bar move by exactly two percent of the current video's duration
-     * per accepted press. Repeats are paced and stale queued repeats are ignored.
+     * A short Left/Right press keeps the quick two-percent nudge. Holding either key past the
+     * long-press threshold becomes a physical thumb drag: pixels move across the actual track and
+     * the final touch position maps to time. The video is not seeked until the drag is released.
      */
     var remoteSteps = false
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!remoteSteps || !isEnabled || (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT)) {
+        if (!remoteSteps || !isEnabled || !isHorizontalArrow(keyCode)) {
             return super.onKeyDown(keyCode, event)
         }
-        val at = SystemClock.uptimeMillis()
-        val step = PlayerRemoteKeys.barStepMs(event.repeatCount, PlayerRemoteKeys.TV_JUMP_MS, event.eventTime, at, lastKeyStepAt, durationMs)
-        if (step <= 0L) return true
-        lastKeyStepAt = at
-        super.setKeyTimeIncrement(step)
-        val handled = try {
-            super.onKeyDown(keyCode, event)
-        } finally {
-            if (accessibilityIncrementMs > 0L) super.setKeyTimeIncrement(accessibilityIncrementMs)
-        }
-        if (handled) remoteKeyScrubbing = true
-        return handled
-    }
-
-    /**
-     * A remote hold is a real scrub gesture: each repeat moves the preview thumb, and releasing
-     * Left/Right ends the scrub immediately. ENTER is DefaultTimeBar's public-key path for
-     * committing the current scrub position, so no per-repeat Player.seekTo calls are issued.
-     */
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (
-            remoteSteps &&
-            remoteKeyScrubbing &&
-            (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-        ) {
-            remoteKeyScrubbing = false
-            val finish = KeyEvent(event.downTime, event.eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0)
-            super.onKeyDown(KeyEvent.KEYCODE_ENTER, finish)
+        if (remoteDragActive) {
+            remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+            remoteDragLastKeyAt = event.eventTime
             return true
         }
-        return super.onKeyUp(keyCode, event)
+        if (event.repeatCount == 0) {
+            pendingRemoteKeyCode = keyCode
+            pendingRemoteDownTime = event.downTime
+            pendingRemoteBecameDrag = false
+            return true
+        }
+        if (pendingRemoteKeyCode != keyCode) return true
+        if (event.eventTime - pendingRemoteDownTime >= REMOTE_DRAG_HOLD_MS) {
+            remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+            if (startRemoteDrag(event)) return true
+        }
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!remoteSteps || !isHorizontalArrow(keyCode) || pendingRemoteKeyCode != keyCode) {
+            return super.onKeyUp(keyCode, event)
+        }
+        if (pendingRemoteBecameDrag) {
+            if (remoteDragActive) finishRemoteDrag(commit = true)
+        } else {
+            // A tap is still the quick nudge; only a hold changes into a drag.
+            val down = KeyEvent(pendingRemoteDownTime, event.eventTime, KeyEvent.ACTION_DOWN, keyCode, 0)
+            val step = PlayerRemoteKeys.barStepMs(0, PlayerRemoteKeys.TV_JUMP_MS, event.eventTime, SystemClock.uptimeMillis(), 0L, durationMs)
+            if (step > 0L) {
+                super.setKeyTimeIncrement(step)
+                try {
+                    super.onKeyDown(keyCode, down)
+                    val finish = KeyEvent(event.downTime, event.eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0)
+                    super.onKeyDown(KeyEvent.KEYCODE_ENTER, finish)
+                } finally {
+                    if (accessibilityIncrementMs > 0L) super.setKeyTimeIncrement(accessibilityIncrementMs)
+                }
+            }
+        }
+        clearPendingRemoteKey()
+        return true
+    }
+
+    private fun isHorizontalArrow(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+
+    private fun trackBounds(): Pair<Float, Float> =
+        (paddingLeft + scrubberPaddingPx).toFloat() to (width - paddingRight - scrubberPaddingPx).toFloat()
+
+    private fun positionX(position: Long): Float {
+        val (left, right) = trackBounds()
+        if (durationMs <= 0L || right <= left) return left
+        return left + (right - left) * (position.coerceIn(0L, durationMs).toFloat() / durationMs)
+    }
+
+    private fun startRemoteDrag(event: KeyEvent): Boolean {
+        if (durationMs <= 0L || width <= 0) return false
+        val (left, right) = trackBounds()
+        if (right <= left) return false
+        remoteDragActive = true
+        pendingRemoteBecameDrag = true
+        remoteDragDownTime = event.downTime
+        remoteDragLastKeyAt = event.eventTime
+        remoteDragLastFrameAt = SystemClock.uptimeMillis()
+        remoteDragX = positionX(positionMs)
+        dispatchRemoteTouch(MotionEvent.ACTION_DOWN, remoteDragX, event.eventTime)
+        remoteDragHandler.removeCallbacks(remoteDragFrame)
+        remoteDragHandler.postDelayed(remoteDragFrame, REMOTE_DRAG_FRAME_MS)
+        return true
+    }
+
+    /** The same track coordinates as a finger drag; no percentage-of-duration stepping. */
+    private fun dispatchRemoteTouch(action: Int, x: Float, eventTime: Long) {
+        val touch = MotionEvent.obtain(remoteDragDownTime, eventTime, action, x, height / 2f, 0)
+        try {
+            super.onTouchEvent(touch)
+        } finally {
+            touch.recycle()
+        }
+    }
+
+    private fun finishRemoteDrag(commit: Boolean) {
+        if (!remoteDragActive) return
+        remoteDragHandler.removeCallbacks(remoteDragFrame)
+        remoteDragActive = false
+        dispatchRemoteTouch(
+            if (commit) MotionEvent.ACTION_UP else MotionEvent.ACTION_CANCEL,
+            remoteDragX,
+            SystemClock.uptimeMillis(),
+        )
+        remoteDragDirection = 0
+    }
+
+    private fun clearPendingRemoteKey() {
+        pendingRemoteKeyCode = KeyEvent.KEYCODE_UNKNOWN
+        pendingRemoteDownTime = 0L
+        pendingRemoteBecameDrag = false
+    }
+
+    override fun onDetachedFromWindow() {
+        finishRemoteDrag(commit = false)
+        clearPendingRemoteKey()
+        super.onDetachedFromWindow()
     }
 
     /** Horizontal-only direct dragging; vertical movement never changes the seek rate. */
@@ -226,6 +327,13 @@ class FineTimeBar @JvmOverloads constructor(
 }
 
 /** Media3's DefaultTimeBar defaults, for a bar whose XML leaves one out. */
+private const val REMOTE_DRAG_HOLD_MS = 500L
+private const val REMOTE_DRAG_IDLE_MS = 650L
+private const val REMOTE_DRAG_FRAME_MS = 16L
+private const val REMOTE_DRAG_MAX_FRAME_MS = 32L
+// Match the former 2%-per-150 ms rate, but move the physical thumb continuously in track pixels.
+private const val REMOTE_DRAG_TRAVERSE_MS = 7_500f
+
 private const val MEDIA3_BAR_DP = 4
 private const val MEDIA3_SCRUBBER_DP = 12
 private const val MEDIA3_DRAGGED_DP = 16
