@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play 會下載它，然後 TMPlayer 會在重新啟動前詢問你",
     "update_notify": "有新版本時通知我",
     "update_notify_detail": "每六小時檢查一次。未經你同意不會下載或安裝任何內容",
+    "update_source": "更新來源",
     "updates": "更新",
     "value_and_detail": "{value}。{detail}",
     "version": "版本",
