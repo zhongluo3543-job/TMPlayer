@@ -9288,17 +9288,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     controls?.focusEngineChip()
                     return true
                 }
-                // Up while "Back to" is offered takes it, row up or down: a key that otherwise
-                // only raises the row, so Left, Right and OK keep 1.16.0's meanings. The chip's
-                // second line says so.
-                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && FormFactor.isTv(this) &&
-                    undoChip?.isShown == true && statusOverlay.visibility != View.VISIBLE
-                ) {
-                    if (event.repeatCount == 0) undoSeek()
-                    return true
-                }
                 // The same for the subtitle offer ("Not this one, try the next", the mobile data
-                // question): Up takes it when "Back to" is not standing in its way.
+                // question): Up takes it while the offer is visible.
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && FormFactor.isTv(this) &&
                     suggestChip?.isShown == true && suggestAction != null && statusOverlay.visibility != View.VISIBLE
                 ) {

@@ -125,7 +125,7 @@ class SelfInstallRulesTest {
         assertEquals(SessionSteps.Step.Storage, step(PackageInstaller.STATUS_FAILURE_STORAGE))
         assertEquals(SessionSteps.Step.Incompatible, step(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE))
         assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE))
-        assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE_BLOCKED))
+        assertEquals(SessionSteps.Step.Blocked, step(PackageInstaller.STATUS_FAILURE_BLOCKED))
         assertEquals(SessionSteps.Step.Failed, step(PackageInstaller.STATUS_FAILURE_INVALID, message = "INSTALL_PARSE_FAILED"))
         assertEquals(SessionSteps.Step.Dead, step(PackageInstaller.STATUS_FAILURE, message = "Session dead"))
         assertEquals(SessionSteps.Step.Dead, step(PackageInstaller.STATUS_FAILURE, message = "Session was abandoned"))
@@ -151,9 +151,12 @@ class SelfInstallRulesTest {
     }
 
     @Test
-    fun `a dead session goes to the system installer only for the viewer`() {
+    fun `dead or blocked sessions go to the system installer only for the viewer`() {
         assertEquals(SessionSteps.Next.SystemInstaller, SessionSteps.next(SessionSteps.Step.Dead, foreground = true))
         assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.Dead, foreground = false))
+        assertEquals(SessionSteps.Next.SystemInstaller, SessionSteps.next(SessionSteps.Step.Blocked, foreground = true))
+        assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.Blocked, foreground = false))
+        assertEquals(SessionSteps.Ending.NeedsViewer, SessionSteps.result(SessionSteps.Step.Blocked))
     }
 
     @Test
@@ -165,7 +168,7 @@ class SelfInstallRulesTest {
         assertEquals(SessionSteps.Ending.Incompatible, SessionSteps.result(SessionSteps.Step.Incompatible))
         assertEquals(SessionSteps.Ending.Failed, SessionSteps.result(SessionSteps.Step.Failed))
         for (step in SessionSteps.Step.entries) {
-            if (step != SessionSteps.Step.SilentRefused && step != SessionSteps.Step.Dead) {
+            if (step != SessionSteps.Step.SilentRefused && step != SessionSteps.Step.Dead && step != SessionSteps.Step.Blocked) {
                 assertEquals(SessionSteps.Next.Finish, SessionSteps.next(step, foreground = true))
             }
         }

@@ -49,7 +49,6 @@ import com.tmplayer.data.canInstall
 import com.tmplayer.data.downloadAndInstall
 import com.tmplayer.data.points
 import com.tmplayer.data.release
-import com.tmplayer.data.openUnknownSourcesSettings
 import com.tmplayer.data.workPausedByInstall
 import com.tmplayer.data.updateScheduler
 import com.tmplayer.i18n.L
@@ -102,19 +101,18 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     val confirm = remember { FocusRequester() }
     val touch = isTouch()
 
-    // The device has to be told, once, that installs from TMPlayer are allowed. Android will not
-    // take that answer from in here, so the viewer is sent to the switch and comes back with Back.
-    // Read again each time the app comes back to the front: nothing else redraws the dialog on
-    // return, and a stale answer would send the viewer back to a switch already turned on.
-    var allowed by remember { mutableStateOf(Updates.canInstall(context)) }
+    // Whether Android can complete the update without showing its installer UI. This is
+    // informational only: Update now always starts the download and hands the APK to
+    // PackageInstaller, never to a hidden install-source Settings page.
+    var installSourceReady by remember { mutableStateOf(Updates.canInstall(context)) }
     LifecycleResumeEffect(Unit) {
-        allowed = Updates.canInstall(context)
+        installSourceReady = Updates.canInstall(context)
         onPauseOrDispose { }
     }
-    // Whether Update now installs without Android's question here, as far as the installed app
-    // says; read again when the install permission may have changed.
     var silent by remember { mutableStateOf(false) }
-    LaunchedEffect(allowed) { silent = runCatching { SelfInstaller.canUpdateSilently(context) }.getOrDefault(false) }
+    LaunchedEffect(installSourceReady) {
+        silent = runCatching { SelfInstaller.canUpdateSilently(context) }.getOrDefault(false)
+    }
     // Downloads and a save to a folder pause for the install, which ends the process: said before
     // Update now is pressed. Collected so the line follows them.
     val downloads by OfflineDownloads.active.collectAsStateWithLifecycle()
@@ -126,7 +124,6 @@ fun UpdateDialog(onDismiss: () -> Unit) {
             release = it,
             skipped = (state as? UpdateState.Available)?.skipped == true,
             sizeBytes = Updates.apkFor(it)?.size ?: 0L,
-            allowed = allowed,
             waitsForWifi = metered && wifiOnly,
             onMobileData = metered && !wifiOnly,
             silent = silent,
@@ -138,9 +135,6 @@ fun UpdateDialog(onDismiss: () -> Unit) {
         when {
             // A second press while it runs does nothing: one download, one install.
             state.busy() -> Unit
-            offer != null && !allowed -> {
-                Updates.openUnknownSourcesSettings(context)
-            }
             // Outlives the dialog: Back on a remote closes it, and the download carries on, with
             // the rail item there to reopen it. The install after it too.
             offer != null -> Background.scope.launch { Updates.downloadAndInstall(context, offer.release) }
@@ -186,7 +180,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
             title = title(state, offer),
             installed = offer?.let { UpdateWords.youHave(Updates.installedVersion) },
             points = offer?.release?.points.orEmpty(),
-            status = status(state, offer, device = "TV"),
+            status = status(state, offer),
             statusIsError = state is UpdateState.Failed,
             progress = cardProgress(state),
             tv = true,
@@ -204,7 +198,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
                     offer != null -> {
                         TmButton(
                             onClick = primary,
-                            enabled = offer.allowed.not() || !offer.waitsForWifi,
+                            enabled = !offer.waitsForWifi,
                             modifier = Modifier.focusRequester(confirm).paneAction(),
                         ) { Text(primaryLabel(state, offer)) }
                         if (showReleasePage) {
@@ -256,7 +250,6 @@ internal class Offer(
     val release: Release,
     val skipped: Boolean,
     val sizeBytes: Long,
-    val allowed: Boolean,
     val waitsForWifi: Boolean,
     val onMobileData: Boolean,
     /** Android 12 and later will install it without asking. */
@@ -304,7 +297,7 @@ internal fun TouchUpdateDialog(
             title = title(state, offer),
             installed = offer?.let { UpdateWords.youHave(Updates.installedVersion) },
             points = offer?.release?.points.orEmpty(),
-            status = status(state, offer, device = "phone"),
+            status = status(state, offer),
             statusIsError = state is UpdateState.Failed,
             progress = cardProgress(state),
             split = short,
@@ -324,7 +317,7 @@ internal fun TouchUpdateDialog(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PressButton(
                     onClick = onPrimary,
-                    enabled = !checking && (offer == null || !offer.allowed || !offer.waitsForWifi),
+                    enabled = !checking && (offer == null || !offer.waitsForWifi),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     M3Text(
@@ -375,7 +368,6 @@ private fun title(state: UpdateState, offer: Offer?): String = when {
 }
 
 private fun primaryLabel(state: UpdateState, offer: Offer): String = when {
-    !offer.allowed -> L.updateOpenSetting
     state is UpdateState.Failed -> UpdateWords.TRY_AGAIN
     offer.onMobileData && offer.sizeBytes > 0 ->
         L.updateNowOnMobileData(action = UpdateWords.UPDATE_NOW, size = Translator.messages.formatter.bytes(offer.sizeBytes))
@@ -386,9 +378,8 @@ private fun primaryLabel(state: UpdateState, offer: Offer): String = when {
  * The line under What's new: a failure, the answer to a check, or how the update reaches this
  * device. The release's own notes are the card's list, not part of this.
  *
- * @param device what to call the machine this is running on, which the install notice names.
  */
-private fun status(state: UpdateState, offer: Offer?, device: String): String {
+private fun status(state: UpdateState, offer: Offer?): String {
     if (state is UpdateState.Failed) return state.message
     if (offer == null) {
         return if (state is UpdateState.Checking) {
@@ -401,8 +392,6 @@ private fun status(state: UpdateState, offer: Offer?, device: String): String {
     val line = when {
         state is UpdateState.Downloading -> L.updateDownloading(size = size)
         state is UpdateState.Installing -> return L.updateInstallingRestart
-        !offer.allowed && device.equals("tv", ignoreCase = true) -> L.updateBlockedTv
-        !offer.allowed -> L.updateBlockedPhone
         offer.waitsForWifi -> UPDATE_WAITS_FOR_WIFI
         offer.silent -> L.updateSizeAndRestart(size = size)
         else -> L.updateSizeAndConfirm(size = size)

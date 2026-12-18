@@ -581,7 +581,6 @@ object RemoteKeys {
         L.playerKeyTime to L.playerKeyTimeDoes,
         L.playerKeyPage to L.playerKeyPageDoes,
         L.playerKeyDigits to L.playerKeyDigitsDoes,
-        L.playerKeyUpJump to L.playerKeyUpJumpDoes,
         L.playerKeyRewind to L.playerKeyRewindDoes,
         L.playerKeyNext to L.playerKeyNextDoes,
         L.playerKeyCc to L.playerKeyCcDoes,

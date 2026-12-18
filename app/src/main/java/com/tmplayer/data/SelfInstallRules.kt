@@ -95,6 +95,7 @@ object SessionSteps {
         Storage,
         Incompatible,
         Dead,
+        Blocked,
         Failed,
     }
 
@@ -127,6 +128,7 @@ object SessionSteps {
         PackageInstaller.STATUS_FAILURE_CONFLICT -> Step.Conflict
         PackageInstaller.STATUS_FAILURE_STORAGE -> Step.Storage
         PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> Step.Incompatible
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> Step.Blocked
         else -> if (isDeadSessionMessage(message)) Step.Dead else Step.Failed
     }
 
@@ -137,7 +139,7 @@ object SessionSteps {
 
     fun next(step: Step, foreground: Boolean): Next = when (step) {
         Step.SilentRefused -> if (foreground) Next.AskInstead else Next.Finish
-        Step.Dead -> if (foreground) Next.SystemInstaller else Next.Finish
+        Step.Dead, Step.Blocked -> if (foreground) Next.SystemInstaller else Next.Finish
         else -> Next.Finish
     }
 
@@ -146,7 +148,7 @@ object SessionSteps {
     fun result(step: Step): Ending = when (step) {
         Step.Installed -> Ending.Installed
         Step.Cancelled -> Ending.Cancelled
-        Step.SilentRefused, Step.Confirm -> Ending.NeedsViewer
+        Step.SilentRefused, Step.Confirm, Step.Blocked -> Ending.NeedsViewer
         Step.Conflict -> Ending.Conflict
         Step.Storage -> Ending.Storage
         Step.Incompatible -> Ending.Incompatible

@@ -315,7 +315,10 @@ object SelfInstaller {
             throw e
         } catch (e: Throwable) {
             Logger.w(TAG, "Unable to create PackageInstaller session", e)
-            return SessionOutcome(SessionSteps.Step.Failed, e.message ?: "Unable to create session")
+            return SessionOutcome(
+                if (foreground) SessionSteps.Step.Blocked else SessionSteps.Step.Failed,
+                e.message ?: "Unable to create session",
+            )
         }
 
         val outcome = CompletableDeferred<SessionOutcome>()

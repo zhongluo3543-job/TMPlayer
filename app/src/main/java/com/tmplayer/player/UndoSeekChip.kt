@@ -17,9 +17,8 @@ import com.tmplayer.ui.theme.Motion
  * digit, a chapter step, a slip on the bar or a skip took them somewhere else.
  *
  * Bottom left, opposite the skip pill and the next-up card, and drawn the same way, so the corner
- * offers read as one family. A phone taps it. A television never focuses it, as it never focuses
- * the skip pill: the activity hands it Up instead, a key that otherwise only raises the row, and
- * the second line says so. Left, Right and OK keep their meanings.
+ * offers read as one family. A phone taps it. On a television it is informational only; no remote
+ * key is assigned to this chip.
  *
  * It slides in from its edge, sinks a little under a finger and goes once taken or after a few
  * seconds; with reduced motion it only fades.
@@ -41,14 +40,6 @@ class UndoSeekChip(
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    private val hint = TextView(context).apply {
-        setTextColor(context.getColor(R.color.accent))
-        textSize = 13f
-        maxLines = 1
-        text = L.playerBackToUp
-        visibility = if (tv) View.VISIBLE else View.GONE
-    }
-
     val view: LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -68,7 +59,6 @@ class UndoSeekChip(
             }
         }
         addView(label)
-        addView(hint)
     }
 
     init {
