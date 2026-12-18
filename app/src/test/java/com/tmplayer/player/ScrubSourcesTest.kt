@@ -148,7 +148,7 @@ class ScrubSourcesTest {
         // request() delivers its callback just before its coroutine completes. build() correctly
         // returns null while that scrub is still active, so wait for the documented idle result.
         val built = kotlinx.coroutines.runBlocking {
-            withTimeout(5_000) {
+            withTimeout<Boolean>(5_000) {
                 while (true) {
                     val result = source.build(45_000)
                     if (result != null) return@withTimeout result
