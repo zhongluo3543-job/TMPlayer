@@ -25,7 +25,7 @@ concurrency:
 jobs:
   android:
     name: Android TV APK (ARM32 only)
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 180
 
     steps:
