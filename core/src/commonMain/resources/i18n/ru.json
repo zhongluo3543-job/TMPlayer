@@ -3986,6 +3986,7 @@
     "update_detail_store": "Google Play скачивает обновление, а затем TMPlayer спрашивает, можно ли перезапуститься",
     "update_notify": "Сообщать о выходе новой версии",
     "update_notify_detail": "Проверка каждые шесть часов. Ничто не скачивается и не устанавливается без вас",
+    "update_source": "Источник обновления",
     "updates": "Обновления",
     "value_and_detail": "{value}. {detail}",
     "version": "Версия",
