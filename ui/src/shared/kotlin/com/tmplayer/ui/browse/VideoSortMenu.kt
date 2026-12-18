@@ -23,6 +23,7 @@ fun videoSortLabel(sort: VideoSort, s: Messages): String = when (sort) {
     VideoSort.Longest -> s.gridSortLongest
     VideoSort.LastPlayed -> s.gridSortLastPlayed
     VideoSort.Unwatched -> s.gridSortUnwatched
+    VideoSort.Random -> if (s.tag == "zh-CN") "随机" else if (s.tag == "zh-TW") "隨機" else "Random"
 }
 
 /**
@@ -38,6 +39,7 @@ fun videoSortIcon(sort: VideoSort): ImageVector = when (sort) {
     VideoSort.Longest -> TmIcons.Frames
     VideoSort.LastPlayed -> TmIcons.History
     VideoSort.Unwatched -> TmIcons.PlayCircle
+    VideoSort.Random -> TmIcons.Shuffle
 }
 
 /** What [filter] is called in the Show group, and in the "Showing ..." line over the grid. */
@@ -155,8 +157,8 @@ class VideoMenuState(
      */
     val onPlayAll: (() -> Unit)? = null,
     /**
-     * Shuffle (WP-87): the loaded videos in a seeded order, extended by pages. Null leaves the line
-     * out, and so does a chat of one video.
+     * Legacy shuffle callback, retained for callers but not shown: Play random is the single
+     * random-play action; Random is available separately as a sort order.
      */
     val onShuffle: (() -> Unit)? = null,
     /**
@@ -178,7 +180,6 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     // First, where the thumb and the remote land: one press away from the Sort button.
     val plays = listOfNotNull(
         state.onPlayAll?.let { play -> GroupedChoice(s.browsePlayAll, TmIcons.Play, false, play) },
-        state.onShuffle?.let { play -> GroupedChoice(s.browseShuffle, TmIcons.Shuffle, false, play) },
         state.onPlayRandom?.let { play -> GroupedChoice(s.gridPlayRandom, TmIcons.Shuffle, false, play) },
     )
     if (plays.isNotEmpty()) add(ChoiceGroup(s.commonPlay, plays))

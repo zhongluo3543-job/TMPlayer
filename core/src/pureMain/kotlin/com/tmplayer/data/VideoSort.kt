@@ -28,6 +28,8 @@ enum class VideoSort {
     /** The one watched most recently first; a show by its latest episode, never played last. */
     LastPlayed,
     Unwatched,
+    /** A freshly shuffled order of the loaded entries. */
+    Random,
     ;
 
     companion object {
@@ -76,6 +78,7 @@ object VideoSorting {
         lastPlayed: (MediaItem) -> Long? = { null },
     ): List<ShelfEntry> {
         if (sort == VideoSort.Newest || entries.size < 2) return entries
+        if (sort == VideoSort.Random) return entries.shuffled()
         val indexed = entries.withIndex().toList()
         val collator = textCollator(locale, primary = true)
         // Each entry's sort value is read once: a title is a parse, and a comparison sort asks often.
@@ -104,6 +107,7 @@ object VideoSorting {
                 compareBy<IndexedValue<ShelfEntry>> { played[it.index] == null }.thenByDescending { played[it.index] ?: 0L }
             }
             VideoSort.Unwatched -> compareBy { progressOf(it.value, progress) }
+            VideoSort.Random -> compareBy { it.index }
         }
         // sortedWith is stable, and the index as the last word makes it so whatever the order says.
         return indexed.sortedWith(order.thenBy { it.index }).map { it.value }
@@ -132,7 +136,7 @@ object VideoSorting {
         VideoSort.Size -> sizeOf(entry)
         VideoSort.Longest -> lengthOf(entry)
         VideoSort.LastPlayed -> null
-        VideoSort.Unwatched -> null
+        VideoSort.Unwatched, VideoSort.Random -> null
     }
 
     /** The title an entry is listed under: the show's, or the file's own without its year. */

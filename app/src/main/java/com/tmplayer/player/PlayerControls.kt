@@ -342,6 +342,57 @@ class PlayerControls(
     val visible: Boolean get() = shown
 
     private var shown = container.visibility == View.VISIBLE
+    private val scrubOnlyVisibility = LinkedHashMap<View, Int>()
+    private var scrubOnly = false
+
+    /** Show only the timeline, hiding every sibling on the path to the bar. */
+    fun showScrubOnly(): Boolean {
+        if (!isTv || shown || scrubOnly || container !is ViewGroup) return false
+        container.removeCallbacks(hide)
+        container.removeCallbacks(tick)
+        scrubOnlyVisibility.clear()
+        val keep = generateSequence<View>(timeBar) { it.parent as? View }
+            .takeWhile { it !== container }.toSet() + container
+        fun hideSiblings(group: ViewGroup) {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child in keep) (child as? ViewGroup)?.let(::hideSiblings)
+                else {
+                    scrubOnlyVisibility[child] = child.visibility
+                    child.visibility = View.GONE
+                }
+            }
+        }
+        hideSiblings(container as ViewGroup)
+        container.animate().cancel()
+        container.alpha = 1f
+        container.visibility = View.VISIBLE
+        scrubOnly = true
+        timeBar.requestFocus()
+        return true
+    }
+
+    /** Restore the exact visibility state, leaving the regular transport controls hidden. */
+    fun hideScrubOnly() {
+        if (!scrubOnly) return
+        scrubOnlyVisibility.forEach { (view, visibility) -> view.visibility = visibility }
+        scrubOnlyVisibility.clear()
+        scrubOnly = false
+        timeBar.clearFocus()
+        container.alpha = 0f
+        container.visibility = View.GONE
+    }
+
+    fun beginRemoteScrub(keyCode: Int, downTime: Long): Boolean =
+        (timeBar as? FineTimeBar)?.beginRemoteDragFromActivity(keyCode, downTime) == true
+
+    fun updateRemoteScrubDirection(keyCode: Int) {
+        (timeBar as? FineTimeBar)?.updateRemoteDragDirectionFromActivity(keyCode)
+    }
+
+    fun finishRemoteScrub(commit: Boolean) {
+        (timeBar as? FineTimeBar)?.finishRemoteDragFromActivity(commit)
+    }
 
     /** True while a finger or the D-pad is on the bar; the clock leaves the bar alone then. */
     private var scrubbing = false

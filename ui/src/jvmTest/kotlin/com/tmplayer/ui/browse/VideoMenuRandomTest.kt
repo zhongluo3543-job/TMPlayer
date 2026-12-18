@@ -42,18 +42,15 @@ class VideoMenuRandomTest {
     }
 
     @Test
-    fun `Play all and Shuffle lead the Play group before Play random, and each is left out when it has nothing to start`() {
-        var all = 0
-        var shuffled = 0
-        val full = VideoMenuState(VideoSort.Newest, VideoFilter.All, onSort = {}, onFilter = {}, onPlayRandom = {}, onPlayAll = { all++ }, onShuffle = { shuffled++ })
+    fun `Play all and Play random remain, with only one random-play entry`() {
+        var random = 0
+        val full = VideoMenuState(VideoSort.Newest, VideoFilter.All, onSort = {}, onFilter = {}, onPlayRandom = { random++ }, onPlayAll = {}, onShuffle = { error("duplicate shuffle entry must not be shown") })
         val first = videoMenuGroups(full, Translator.messages).first()
         assertEquals(Translator.messages.commonPlay, first.title)
-        assertEquals(listOf("Play all", "Shuffle", "Play random"), first.choices.map { it.label })
+        assertEquals(listOf("Play all", "Play random"), first.choices.map { it.label })
         first.choices[0].onPick()
         first.choices[1].onPick()
-        assertEquals(1, all)
-        assertEquals(1, shuffled)
-        // A chat of one video: Play all, no Shuffle. An empty list: no Play group at all.
+        assertEquals(1, random)
         val one = VideoMenuState(VideoSort.Newest, VideoFilter.All, onSort = {}, onFilter = {}, onPlayAll = {})
         assertEquals(listOf("Play all"), videoMenuGroups(one, Translator.messages).first().choices.map { it.label })
         assertEquals(Translator.messages.gridSortLabel, videoMenuGroups(state(null), Translator.messages).first().title)
@@ -64,6 +61,7 @@ class VideoMenuRandomTest {
         val groups = videoMenuGroups(state {}, Translator.messages)
         assertEquals(Translator.messages.gridSortLabel, groups[1].title)
         assertEquals(VideoSort.entries.size, groups[1].choices.size)
+        assertTrue(groups[1].choices.any { it.label == "Random" || it.label == "随机" || it.label == "隨機" })
         assertEquals(Translator.messages.gridFilterLabel, groups[2].title)
         // Then Length, Picture, With and Added; Language only once the loaded names state one.
         assertEquals(

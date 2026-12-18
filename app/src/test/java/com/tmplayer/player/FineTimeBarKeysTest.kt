@@ -105,6 +105,20 @@ class FineTimeBarKeysTest {
     }
 
     @Test
+    fun `activity managed hold starts immediately and commits once on release`() {
+        val duration = 120 * 60_000L
+        val start = duration / 2
+        load(duration, start)
+        assertTrue(bar.beginRemoteDragFromActivity(KeyEvent.KEYCODE_DPAD_RIGHT, SystemClock.uptimeMillis()))
+        idle(240)
+        assertTrue("the activity-managed drag moves the preview thumb", moves.size > 1)
+        assertTrue("the player is not committed before release", commits.isEmpty())
+        val landing = moves.last()
+        bar.finishRemoteDragFromActivity(commit = true)
+        assertEquals(listOf(landing), commits)
+    }
+
+    @Test
     fun `stale queued repeats are ignored`() {
         val duration = 120 * 60_000L
         load(duration, 0)

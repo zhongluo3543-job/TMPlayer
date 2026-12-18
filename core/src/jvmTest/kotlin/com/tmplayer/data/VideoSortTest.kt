@@ -100,6 +100,13 @@ class VideoSortTest {
     }
 
     @Test
+    fun `random is a permutation of the loaded entries`() {
+        val shuffled = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
+        assertEquals(entries.toSet(), shuffled.toSet())
+        assertEquals(entries.size, shuffled.size)
+    }
+
+    @Test
     fun `only newest is whole before the chat is read to the end`() {
         assertFalse(VideoSorting.sortsLoadedOnly(VideoSort.Newest, endReached = false))
         assertTrue(VideoSorting.sortsLoadedOnly(VideoSort.Oldest, endReached = false))

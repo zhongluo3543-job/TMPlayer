@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
 import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
@@ -2217,6 +2218,32 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** True while the transport row is up: the download figure is shown alongside it. */
     private var controlsUp = false
+
+    /** A bare-picture TV arrow becomes a thumb drag only after it has been held for 500 ms. */
+    private val scrubHoldHandler = Handler(Looper.getMainLooper())
+    private var scrubHoldKey = KeyEvent.KEYCODE_UNKNOWN
+    private var scrubHoldDownTime = 0L
+    private var scrubOnlyActive = false
+    private val scrubHold = Runnable {
+        val key = scrubHoldKey
+        if (key != KeyEvent.KEYCODE_UNKNOWN && !controlsUp && statusOverlay.visibility != View.VISIBLE &&
+            controls?.showScrubOnly() == true
+        ) {
+            if (controls?.beginRemoteScrub(key, scrubHoldDownTime) == true) scrubOnlyActive = true
+            else controls?.hideScrubOnly()
+        }
+    }
+
+    private fun clearBareScrub(commit: Boolean) {
+        scrubHoldHandler.removeCallbacks(scrubHold)
+        if (scrubOnlyActive) {
+            controls?.finishRemoteScrub(commit)
+            controls?.hideScrubOnly()
+        }
+        scrubOnlyActive = false
+        scrubHoldKey = KeyEvent.KEYCODE_UNKNOWN
+        scrubHoldDownTime = 0L
+    }
 
     /** Set once the row has introduced itself over the first frames, so it only does it once. */
     private var controlsShownOnStart = false
@@ -8919,6 +8946,58 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             commitScan()
             return true
         }
+        // Bare-picture TV arrows: a tap keeps the familiar jump; a 500 ms hold opens only
+        // the timeline and starts a continuous thumb drag. No transport row is raised.
+        if (FormFactor.isTv(this) && statusOverlay.visibility != View.VISIBLE &&
+            !TrackPickerFragment.isOpen(supportFragmentManager) && !controlsUp &&
+            (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+        ) {
+            if (scrubOnlyActive) {
+                if (event.action == KeyEvent.ACTION_DOWN) controls?.updateRemoteScrubDirection(event.keyCode)
+                if (event.action == KeyEvent.ACTION_UP) clearBareScrub(commit = !event.isCanceled)
+                return true
+            }
+            if (event.keyCode == scrubHoldKey) {
+                if (event.action == KeyEvent.ACTION_UP) {
+                    scrubHoldHandler.removeCallbacks(scrubHold)
+                    if (!event.isCanceled) jumpFromRemote(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, eventMs = event.eventTime)
+                    scrubHoldKey = KeyEvent.KEYCODE_UNKNOWN
+                    scrubHoldDownTime = 0L
+                }
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0 && scrubHoldKey == KeyEvent.KEYCODE_UNKNOWN) {
+                    scrubHoldKey = event.keyCode
+                    scrubHoldDownTime = event.downTime
+                    scrubHoldHandler.postDelayed(scrubHold, REMOTE_SCRUB_HOLD_MS)
+                }
+                return true
+            }
+        }
+
+        // If an overlay took ownership while the arrow was held, release the pending gesture
+        // without seeking and without leaving a stale key latch behind.
+        if (scrubHoldKey != KeyEvent.KEYCODE_UNKNOWN && event.keyCode == scrubHoldKey &&
+            event.action == KeyEvent.ACTION_UP && !scrubOnlyActive
+        ) {
+            scrubHoldHandler.removeCallbacks(scrubHold)
+            if (!event.isCanceled && statusOverlay.visibility != View.VISIBLE && !controlsUp) {
+                jumpFromRemote(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT, eventMs = event.eventTime)
+            }
+            scrubHoldKey = KeyEvent.KEYCODE_UNKNOWN
+            scrubHoldDownTime = 0L
+            return true
+        }
+
+        // Up no longer raises the player row or activates engine/undo chips on the playback
+        // surface. Menus, track pickers and other overlays keep their own navigation.
+        if (FormFactor.isTv(this) && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+            statusOverlay.visibility != View.VISIBLE && !TrackPickerFragment.isOpen(supportFragmentManager) &&
+            !nextUpHasTheRemote() && !skipHasTheRemote() && feedback?.offerUp != true &&
+            sheets?.isOpen != true && !detailsOpen
+        ) return true
+
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         // The quiet line about software decoding goes with the next press, which still does what
         // it does: the line asks nothing, so it never holds a key back.
@@ -13139,6 +13218,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     override fun onStop() {
         super.onStop()
+        clearBareScrub(commit = false)
         steadyRate()
         controls?.cancelLiveScrub()
         // The pause mark's timers never run in the background (WP-21), and a scan that was not let go
@@ -13489,6 +13569,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     companion object {
+        private const val REMOTE_SCRUB_HOLD_MS = 500L
         private const val CAST_RECHECK_MS = 60_000L
         private const val EXTRA_FILE_ID = "file_id"
 

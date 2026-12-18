@@ -258,6 +258,28 @@ class FineTimeBar @JvmOverloads constructor(
         return true
     }
 
+    /** Starts a remote drag whose hold threshold was already handled by PlayerActivity. */
+    fun beginRemoteDragFromActivity(keyCode: Int, downTime: Long): Boolean {
+        if (!isEnabled || !isHorizontalArrow(keyCode) || durationMs <= 0L) return false
+        clearPendingRemoteKey()
+        pendingRemoteKeyCode = keyCode
+        pendingRemoteDownTime = downTime
+        remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+        val now = SystemClock.uptimeMillis()
+        return startRemoteDrag(KeyEvent(downTime, now, KeyEvent.ACTION_DOWN, keyCode, 1))
+    }
+
+    fun updateRemoteDragDirectionFromActivity(keyCode: Int) {
+        if (remoteDragActive && isHorizontalArrow(keyCode)) {
+            remoteDragDirection = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+        }
+    }
+
+    fun finishRemoteDragFromActivity(commit: Boolean) {
+        if (remoteDragActive) finishRemoteDrag(commit)
+        clearPendingRemoteKey()
+    }
+
     private fun isHorizontalArrow(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
