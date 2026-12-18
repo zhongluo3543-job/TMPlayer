@@ -348,7 +348,12 @@ class PlayerControls(
 
     /** Show only the timeline, hiding every sibling on the path to the bar. */
     fun showScrubOnly(): Boolean {
-        if (!isTv || shown || scrubOnly || container !is ViewGroup) return false
+        if (!isTv || shown || container !is ViewGroup) return false
+        // A second held-key drag during the two-second grace period reuses the visible timeline.
+        if (scrubOnly) {
+            container.removeCallbacks(hideScrubOnlyAfterDelay)
+            return true
+        }
         container.removeCallbacks(hideScrubOnlyAfterDelay)
         container.removeCallbacks(hide)
         container.removeCallbacks(tick)
