@@ -46,6 +46,12 @@ data class ParsedName(
     val seasonEnd: Int? = null,
     /** The first season of a span ([seasonEnd] set): 1 for "S01-S03". Null for a name that is no span. */
     val seasonFrom: Int? = null,
+    /**
+     * A second title the name carries in a closing bracket: "Udhiram The Blood Wood" in "O.M
+     * Operation Mole (Udhiram The Blood Wood)". Searched online once, only when [title] finds
+     * nothing. Null for a name with no such bracket.
+     */
+    val altTitle: String? = null,
 ) {
     /**
      * [SeriesShelf.keyOf] of [title], worked out once: a parse is kept on its [MediaItem], and the
@@ -119,9 +125,15 @@ object MediaName {
      * episode but no title ("Episode 4"), the title stays the file name's.
      */
     fun parse(fileName: String, caption: String?, maxYear: Int = thisYear() + 1): ParsedName {
-        val fromName = parse(fileName, maxYear)
         val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
-            ?: return fromName
+        // "52 356d77.mp4": a number and a hash. The hash says nothing; the caption names the video and the number is its episode.
+        val hashEpisode = MediaText.hashEpisode(fileName)
+        if (hashEpisode != null && line != null) {
+            val fromCaption = read(bounded(line), maxYear).parsed
+            return if (fromCaption.isEpisode) fromCaption else fromCaption.copy(episode = hashEpisode, season = null)
+        }
+        val fromName = parse(fileName, maxYear)
+        if (line == null) return fromName
         val fromCaption = read(bounded(line), maxYear).parsed
         if (fromName.isEpisode) return borrowed(fromName, fromCaption)
         if (!fromCaption.isEpisode) return borrowed(titledByCaption(fromName, fromCaption), fromCaption)
@@ -425,9 +437,13 @@ object MediaName {
         val bracket = CAST_BRACKET.find(normalised)?.range?.first?.takeIf { it > 0 }
         val cut = listOfNotNull(markers, part?.at, extra?.range?.first, bracket).minOrNull() ?: normalised.length
 
+        val (mainTitle, altTitle) = withAltTitle(
+            withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
+        )
         return Read(
             ParsedName(
-                title = withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
+                title = mainTitle,
+                altTitle = altTitle,
                 year = year?.value,
                 season = episode?.season,
                 episode = episode?.number,
@@ -536,6 +552,25 @@ object MediaName {
             }
         }
         return false
+    }
+
+    /**
+     * [title] split into the title and the second title in its closing bracket: "O.M Operation Mole
+     * (Udhiram The Blood Wood)" gives "O.M Operation Mole" and "Udhiram The Blood Wood". Only a
+     * bracket of two or more words made of letters (no digits, no tag, no language) after a head
+     * with letters moves; "Hum Tum (Bobby)" and "Night Train (2k23)" stay whole.
+     */
+    private fun withAltTitle(title: String): Pair<String, String?> {
+        if (!title.endsWith(')')) return title to null
+        val open = title.lastIndexOf('(')
+        if (open <= 0 || title.indexOf(')', open) != title.length - 1) return title to null
+        val inner = title.substring(open + 1, title.length - 1).trim()
+        val head = title.substring(0, open).trim { it.isWhitespace() || it in TRIM_CHARS }
+        val words = inner.split(' ').filter { it.isNotEmpty() }
+        val wordsOk = words.size >= 2 && words.all { w -> w.any { it.isLetter() } && w.all { it.isLetter() || it == '\'' || it == '.' || it == '-' } }
+        if (!wordsOk || head.none { it.isLetter() }) return title to null
+        if (LANGUAGE.containsMatchIn(inner) || TAGS.containsMatchIn(inner)) return title to null
+        return head to inner
     }
 
     private fun withoutLanguageTail(title: String): String {
@@ -1203,20 +1238,43 @@ object MediaName {
     }
 
     /**
-     * Mathematical alphanumerics (U+1D400 to U+1D7FF: "𝙰𝚜𝙷", "𝐇𝐞𝐥𝐥𝐨") as the plain letters and digits
-     * they are drawn from, so a styled name reads, matches and searches like the plain one.
+     * Styled Latin letters as the plain ones they are drawn from, so a styled name reads, matches
+     * and searches like the plain one: mathematical alphanumerics (U+1D400 to U+1D7FF: "𝙰𝚜𝙷",
+     * "𝐇𝐞𝐥𝐥𝐨"), the small capitals ("Fɪʟᴇ ɴᴀᴍᴇ"), fullwidth forms ("Ｆｉｌｅ") and circled letters.
+     * Anything else, and text with none of these, comes back as it was.
      */
-    private fun foldedLetters(name: String): String {
-        if (name.none { it.isHighSurrogate() }) return name
+    fun foldedLetters(name: String): String {
+        if (name.none { it.isHighSurrogate() || isBmpStyled(it.code) }) return name
         return buildString(name.length) {
             var i = 0
             while (i < name.length) {
                 val code = name.codePointAtIndex(i)
-                val plain = plainOfStyled(code)
+                val plain = plainOfStyled(code) ?: plainOfBmpStyled(code)
                 if (plain != null) append(plain) else appendCodePointValue(code)
                 i += charCountOf(code)
             }
         }
+    }
+
+    private val SMALL_CAPS = mapOf(
+        0x1D00 to 'a', 0x0299 to 'b', 0x1D04 to 'c', 0x1D05 to 'd', 0x1D07 to 'e', 0xA730 to 'f',
+        0x0262 to 'g', 0x029C to 'h', 0x026A to 'i', 0x1D0A to 'j', 0x1D0B to 'k', 0x029F to 'l',
+        0x1D0D to 'm', 0x0274 to 'n', 0x1D0F to 'o', 0x1D18 to 'p', 0x01EB to 'q', 0x0280 to 'r',
+        0xA731 to 's', 0x1D1B to 't', 0x1D1C to 'u', 0x1D20 to 'v', 0x1D21 to 'w', 0x028F to 'y',
+        0x1D22 to 'z',
+    )
+
+    private fun isBmpStyled(code: Int): Boolean =
+        code in 0xFF10..0xFF5A || code in 0x24B6..0x24E9 || code in SMALL_CAPS
+
+    /** The plain letter or digit a small capital, fullwidth or circled letter stands for, else null. */
+    private fun plainOfBmpStyled(code: Int): Char? = when (code) {
+        in 0xFF10..0xFF19 -> '0' + (code - 0xFF10)
+        in 0xFF21..0xFF3A -> 'A' + (code - 0xFF21)
+        in 0xFF41..0xFF5A -> 'a' + (code - 0xFF41)
+        in 0x24B6..0x24CF -> 'A' + (code - 0x24B6)
+        in 0x24D0..0x24E9 -> 'a' + (code - 0x24D0)
+        else -> SMALL_CAPS[code]
     }
 
     /** The ASCII letter or digit a mathematical alphanumeric code stands for, or null for any other code. */
@@ -1769,7 +1827,7 @@ object MediaName {
      * Long-running shows run to four digits ("Episode 1045", "Ep. 1122"), and "Episode No 9" names one too.
      */
     private val EPISODE_ONLY = Regex(
-        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(?:\(\s*(\d{1,4})\s*\)|\[\s*(\d{1,4})\s*\]|(\d{1,4})\b(?![pPiI]\b))|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,3})\b(?![pPiI]\b))""",
+        """\b(?:ep(?:isode|isodio|is[\u00F3o]dio|i|s)?(?:\s+no\.?)?\.?[\s-]?(?:\(\s*(\d{1,4})\s*\)|\[\s*(\d{1,4})\s*\]|(\d{1,4})\b(?![pPiI]\b))|cap(?:[\u00EDi]tulo)?\.?[\s-]?(\d{1,3}|(?!(?:19|20)\d\d\b)\d{4})\b(?![pPiI]\b))""",
         RegexOption.IGNORE_CASE,
     )
 

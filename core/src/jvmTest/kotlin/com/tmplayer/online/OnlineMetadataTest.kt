@@ -51,6 +51,7 @@ class OnlineMetadataTest {
         enabled: Boolean = true,
         cache: MetadataCache = MetadataCache(File(dir, "cache"), now = { clock }),
         metaProxy: String = "",
+        omdbProxy: String = "",
     ): OnlineMetadata {
         val store = MetadataStore(File(dir, "metadata.properties"))
         store.update { it.copy(enabled = enabled) }
@@ -63,6 +64,7 @@ class OnlineMetadataTest {
             now = { clock },
             sleep = { clock += it },
             language = { lang },
+            omdbProxyUrl = omdbProxy,
             // The APIs' own answers here; MetaProxyTest covers the cache in front of them.
             metaProxy = metaProxy,
         )
@@ -102,6 +104,29 @@ class OnlineMetadataTest {
         val sent = http.requests.first().url
         assertTrue(sent, "query=Big+Buck+Bunny" in sent && "year=2008" in sent && "language=en-US" in sent)
         assertTrue("the key travels as api_key", "api_key=build-key" in sent)
+    }
+
+    @Test
+    fun aBracketedSecondTitleIsSearchedOnceWhenTheMainTitleFindsNothing() = runBlocking {
+        val alt = """{"results":[{"id":4242,"title":"Udhiram The Blood Wood","original_title":"Udhiram The Blood Wood",
+            "release_date":"2026-02-01","overview":"A forest thriller.","poster_path":"/u.jpg"}]}"""
+        http.on("query=Udhiram") { alt }
+        http.on("search/movie") { """{"results":[]}""" }
+        val q = query("O.M Operation Mole (Udhiram The Blood Wood) (2026) 1080p.mkv")
+        assertEquals("O.M Operation Mole", q.title)
+        assertEquals("Udhiram The Blood Wood", q.altTitle)
+        val info = (metadata().lookup(q) as MetaResult.Found).info
+        assertEquals("Udhiram The Blood Wood", info.title)
+        assertEquals(1, http.count("query=Udhiram"))
+    }
+
+    @Test
+    fun aBracketedSecondTitleIsNotSearchedWhenTheMainTitleMatches() = runBlocking {
+        http.on("query=Udhiram") { bunnySearch }
+        http.on("search/movie") { bunnySearch }
+        val info = (metadata().lookup(query("Big Buck Bunny (Udhiram The Blood Wood) 2008 1080p.mkv")) as MetaResult.Found).info
+        assertEquals("Big Buck Bunny", info.title)
+        assertEquals(0, http.count("query=Udhiram"))
     }
 
     @Test
@@ -403,6 +428,54 @@ class OnlineMetadataTest {
         assertEquals("https://static.tvmaze.com/l.jpg", info?.posterUrl)
     }
 
+    // ---- TVmaze's short season raised to TMDB's (T19) ----------------------------------------------
+
+    private fun mochaorejas() =
+        """{"id":90061,"name":"El Mochaorejas","premiered":"2026-05-01","summary":"<p>x</p>","externals":{"thetvdb":null,"imdb":"tt39395780"},
+            "_embedded":{"seasons":[{"number":1,"episodeOrder":8,"premiereDate":"2026-05-01"}]}}"""
+
+    private fun tmdbTwelve() =
+        """{"id":312182,"name":"El Mochaorejas","seasons":[{"season_number":1,"episode_count":12,"air_date":"2026-04-30"}]}"""
+
+    private fun tvmazeEight() = (1..8).joinToString(",", "[", "]") { """{"season":1,"number":$it,"name":"E$it"}""" }
+
+    private fun tmdbTwelveEpisodes() = (1..12).joinToString(",", """{"episodes":[""", "]}") {
+        """{"episode_number":$it,"name":"T$it","season_number":1}"""
+    }
+
+    @Test
+    fun aTvMazeSeasonOfEightTakesTmdbsTwelve() = runBlocking {
+        http.on("singlesearch/shows") { mochaorejas() }
+        http.on("shows/90061/episodes") { tvmazeEight() }
+        http.on("shows/90061?embed") { mochaorejas() }
+        val online = metadata()
+        val info = (online.lookup(query("El Mochaorejas S01E01.mp4")) as MetaResult.Found).info
+        assertEquals(MetaProvider.TvMaze, info.provider)
+        http.on("find/tt39395780") { """{"tv_results":[{"id":312182}]}""" }
+        http.on("tv/312182/season/1") { tmdbTwelveEpisodes() }
+        http.on("tv/312182") { tmdbTwelve() }
+        val extras = online.extras(info) ?: error("no extras")
+        assertEquals(12, extras.seasonList[0].episodeCount)
+        assertEquals("2026-04-30", extras.seasonList[0].airDate)
+        assertEquals(12, online.season(info, 1)?.size)
+        assertEquals(12, metadata().season(info, 1)?.size)
+    }
+
+    @Test
+    fun aTvMazeSeasonStaysEightAndIsNotKeptWhileTmdbFails() = runBlocking {
+        http.on("singlesearch/shows") { mochaorejas() }
+        http.on("shows/90061/episodes") { tvmazeEight() }
+        http.on("shows/90061?embed") { mochaorejas() }
+        val online = metadata()
+        val info = (online.lookup(query("El Mochaorejas S01E01.mp4")) as MetaResult.Found).info
+        http.on("find/tt39395780", code = 500) { "{}" }
+        assertEquals(8, online.extras(info)?.seasonList?.get(0)?.episodeCount)
+        assertEquals(8, online.season(info, 1)?.size)
+        val before = http.count("find/tt39395780")
+        online.extras(info)
+        assertTrue("asked again, not kept", http.count("find/tt39395780") > before)
+    }
+
     // ---- no match, safely ---------------------------------------------------------------------
 
     @Test
@@ -701,8 +774,8 @@ class OnlineMetadataTest {
         assertEquals("Le Fabuleux Destin d'Amélie Poulain", info.title)
         assertEquals("the overview the English search gave, with no third call", "At a tiny Parisian café...", info.overview)
         assertEquals("en-US", info.language)
-        // T1.22: textless poster beats English and original-language posters, ignoring badges and banners.
-        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+        // A poster with words (UI language, then English) beats the textless one, ignoring badges and banners.
+        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
         val localized = http.requests.single { "movie/194" in it.url }.url
         assertTrue(localized, "append_to_response=images" in localized && "include_image_language=ar,en,null,fr" in localized)
         assertEquals(0, http.count("movie/194?language=en-US"))
@@ -718,6 +791,44 @@ class OnlineMetadataTest {
         assertEquals("https://image.tmdb.org/t/p/w342/ar.jpg", info.posterUrl)
     }
 
+    private val wordlessOnlyAr = amelieLocalizedAr.replace(""""iso_639_1":"fr"""", """"iso_639_1":"ta"""").replace(""""iso_639_1":"en"""", """"iso_639_1":"ta"""")
+        .replace(""""original_language":"fr"""", """"original_language":"fr","imdb_id":"tt0211915"""")
+
+    @Test
+    fun aWordlessPosterGivesWayToIMDbs() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"https://m.media-amazon.com/images/M/amelie.jpg"}""" }
+        val info = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://m.media-amazon.com/images/M/amelie.jpg", info.posterUrl)
+    }
+
+    @Test
+    fun aWordlessPosterStaysWhenIMDbHasNoneOrAnotherHost() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"N/A"}""" }
+        val none = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", none.posterUrl)
+    }
+
+    @Test
+    fun aPosterFromAnotherHostIsNeverTaken() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { wordlessOnlyAr }
+        http.on("omdb/tt0211915") { """{"Response":"True","Poster":"https://evil.example/p.jpg"}""" }
+        val info = (metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
+        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+    }
+
+    @Test
+    fun aTitledPosterNeverAsksOMDb() = runBlocking {
+        http.on("search/movie") { amelieSearchEn }
+        http.on("movie/194?language=ar") { amelieLocalizedAr }
+        metadata(lang = "ar", omdbProxy = OmdbApi.PROXY_URL).lookup(query("Amelie.2001.mkv"))
+        assertEquals(0, http.count("omdb"))
+    }
+
     @Test
     fun aFailedPosterCallKeepsTheSearchsAnswer() = runBlocking {
         http.on("include_adult=false&language=ar") { amelieSearchAr }
@@ -730,11 +841,11 @@ class OnlineMetadataTest {
     }
 
     @Test
-    fun englishAlsoAsksImagesForTextlessFirstArt() = runBlocking {
+    fun englishAlsoAsksImagesForTheTitledArt() = runBlocking {
         http.on("search/movie") { amelieSearchEn }
         http.on("movie/194?language=en-US") { amelieLocalizedAr }
         val info = (metadata(lang = "en").lookup(query("Amelie.2001.mkv")) as MetaResult.Found).info
-        assertEquals("https://image.tmdb.org/t/p/w342/none.jpg", info.posterUrl)
+        assertEquals("https://image.tmdb.org/t/p/w342/en-top.jpg", info.posterUrl)
         val localized = http.requests.single { "movie/194" in it.url }.url
         assertTrue(localized, "append_to_response=images" in localized && "include_image_language=en,null,fr" in localized)
     }
@@ -742,8 +853,8 @@ class OnlineMetadataTest {
     @Test
     fun aMissKeptBeforeTheEnglishSearchIsAskedAgain() {
         val q = query("Amelie.2001.mkv")
-        assertEquals("Film|amelie|2001||||en-US", q.cacheKey("en-US"))
-        assertEquals("Film|amelie|2001||||ar+en", q.cacheKey("ar"))
+        assertEquals("Film|amelie|2001||||en-US|pv3", q.cacheKey("en-US"))
+        assertEquals("Film|amelie|2001||||ar+en|pv3", q.cacheKey("ar"))
     }
 
     @Test
@@ -751,9 +862,9 @@ class OnlineMetadataTest {
         val tamil = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta"))
         val hindi = tamil.copy(languages = listOf("hi"))
         val none = tamil.copy(languages = emptyList())
-        assertEquals("Film|idiot|2022||||en-US|ta", tamil.cacheKey("en-US"))
-        assertEquals("Film|idiot|2022||||ar+en|hi", hindi.cacheKey("ar"))
-        assertEquals("Film|idiot|2022||||en-US", none.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|ta|pv3", tamil.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||ar+en|hi|pv3", hindi.cacheKey("ar"))
+        assertEquals("Film|idiot|2022||||en-US|pv3", none.cacheKey("en-US"))
         assertNotEquals(tamil.cacheKey("en-US"), hindi.cacheKey("en-US"))
     }
 
@@ -761,7 +872,7 @@ class OnlineMetadataTest {
     fun audioLanguagesInAnyOrderShareOneKey() {
         val a = MetaQuery(title = "Idiot", year = 2022, languages = listOf("ta", "hi"))
         val b = a.copy(languages = listOf("hi", "ta"))
-        assertEquals("Film|idiot|2022||||en-US|hi-ta", a.cacheKey("en-US"))
+        assertEquals("Film|idiot|2022||||en-US|hi-ta|pv3", a.cacheKey("en-US"))
         assertEquals(a.cacheKey("en-US"), b.cacheKey("en-US"))
     }
 

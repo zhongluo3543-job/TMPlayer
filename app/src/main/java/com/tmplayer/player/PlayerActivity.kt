@@ -124,6 +124,8 @@ import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DiskSpace
 import com.tmplayer.data.RoomOnDisk
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.ReSource
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
 import androidx.compose.foundation.layout.padding
@@ -2299,8 +2301,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var recoveryAttempts = 0
     private var recoveryJob: Job? = null
 
-    /** Set once [resourceAgain] has asked Telegram for this video again, so it is tried only once. */
-    private var reSourced = false
+    /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
+    private var reSourcedGeneration: Long? = null
+    private var reSourcedOwner: AccountStamp? = null
 
     /**
      * "Resuming from 1:12:40", once the saved position has been read off disk.
@@ -2506,6 +2509,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onQuickSpeed = ::swapSpeed,
             onCycleOrientation = ::cycleOrientation,
             onPlayEpisode = ::playEpisode,
+            // The names under the play disc while paused: from what is kept, read off the main thread, never asked of the network (T15).
+            pauseCast = { deliver ->
+                val item = runCatching { currentItem() }.getOrNull()
+                if (item == null) {
+                    deliver(null)
+                } else {
+                    lifecycleScope.launch {
+                        deliver(withContext(Dispatchers.IO) { com.tmplayer.online.PauseCast.forItem(OnlineMetadata.current, item) })
+                    }
+                }
+            },
             onEpisodes = ::openEpisodes,
             onCopies = ::openCopies,
             // The row's picture shape button: the next shape along, as W does on the desktop.
@@ -4626,10 +4640,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             playing.copyQuality() ?: postItem?.copyQuality() ?: L.detailUploadQuality
         }
-        // The button says what it opens (how many copies), not the quality that is playing (T5).
+        // The button names the quality playing and how many copies it opens (T14; T5 had the count only).
+        val choice = all.size > 1 || qualities.isNotEmpty()
         controls?.setCopy(
-            if (all.size > 1 || qualities.isNotEmpty()) L.playerCopiesCount(all.size + qualities.size) else null,
+            com.tmplayer.player.CopyChip.buttonLabel(playingNow, if (choice) L.playerCopiesCount(all.size + qualities.size) else null),
             playingNow,
+            choice,
         )
         refreshCopyChip()
     }
@@ -5689,6 +5705,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun subtitleDelayUs(): Long = this@PlayerActivity.subtitleDelayUs
         override fun durationHintUs(): Long = durationSec.takeIf { it > 0 }?.let { it * 1_000_000L } ?: C.TIME_UNSET
         override fun onLeftPiece(uri: android.net.Uri) = leftPiece(uri)
+        override fun onNearSeam(uri: android.net.Uri, offset: Long, lead: Long) = nearSeam(uri, offset, lead)
+        override fun bytesPerSecond(): Long =
+            if (durationSec > 0 && fileSizeBytes > 0) fileSizeBytes / durationSec else 0L
         override fun onCodecOutputFacts(facts: Map<String, String>) {
             loopHandler.post { traceRecorder.noteFacts(facts) }
         }
@@ -6185,7 +6204,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 JoinedDataSource.Factory(
                     TdDataSource.Factory(client),
                     DefaultDataSource.Factory(appContext, TdDataSource.Factory(client)),
-                ) { uri -> binding.host?.onLeftPiece(uri) },
+                    { uri -> binding.host?.onLeftPiece(uri) },
+                    { uri, offset, lead -> binding.host?.onNearSeam(uri, offset, lead) },
+                    { binding.host?.bytesPerSecond() ?: 0L },
+                ),
             ).setTransferListener(binding.transferListener),
             extractors,
         ).setSubtitleParserFactory(SubtitleEncoding(androidx.media3.extractor.text.DefaultSubtitleParserFactory()))
@@ -6564,7 +6586,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemJob = Job(lifecycleScope.coroutineContext[Job])
         recoveryJob = null
         recoveryAttempts = 0
-        reSourced = false
+        reSourcedGeneration = null
+        reSourcedOwner = null
         starvedStops = 0
         downloadedVideo = null
         downloadComplete = false
@@ -6947,7 +6970,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ) return
             if (retryWithoutTunneling(error)) return
             if ((error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) &&
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+                    EngineFailures.isExtractorBug(error)) &&
                 isExpectedVideoItem(mediaMime, mediaFileName) &&
                 retryWithFfmpegExtractor(error.errorCodeName)
             ) return
@@ -7182,7 +7206,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * reference is the same thing, Telegram asking to be given the message again.
      *
      * So before the sheet goes up, the message is fetched again and the id it carries now is used.
-     * Once per activity, and only when there is a message to fetch: a second attempt would be the
+     * Once per client generation and profile, and only when there is a message to fetch: a second attempt would be the
      * same fetch with the same answer.
      *
      * Returns true when it has taken over, in which case the retry, or the sheet, comes later.
@@ -7195,8 +7219,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     ): Boolean {
         // A file in the Downloads folder has no Telegram id to go stale.
         if (downloadedVideo != null) return false
-        if (reSourced || chatId == 0L || messageId == 0L) return false
-        reSourced = true
+        if (chatId == 0L || messageId == 0L) return false
+        val generation = Td.liveGeneration
+        val owner = Td.liveOwner
+        if (!ReSource.allowed(reSourcedGeneration, generation, reSourcedOwner, owner)) return false
+        reSourcedGeneration = generation
+        reSourcedOwner = owner
         itemScope.launch {
             // Part way through a video the picture stays up under the spinner, not the opening sheet.
             if (firstFrameReady) showRebuffering() else showStatus(L.playerAskingAgain)
@@ -7922,7 +7950,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
         }
         boundPieces(streamed)
-        if (isZipName(all.first().fileName)) {
+        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
+        val archived = isZipName(all.first().fileName) || sniffedArchive(client, sources)
+        if (archived) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(all.first().fileName)
@@ -7939,14 +7969,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         return true
     }
 
-    /**
-     * Reads the archive's headers through the joined pieces and finds the stored video in it: where
-     * its bytes are in them ([com.tmplayer.data.ArchiveWindows]), one window for a ZIP or a RAR, one a
-     * volume for a RAR set ([volumes]), which [joinedUri] shows to the player as the whole file. Null
-     * with the reason on screen when the archive cannot be read, holds no video, or its video is
-     * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
-     */
-    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
+    /** Whether piece 0's first bytes are a ZIP or a RAR whatever the name; logged under `Archive` without the file name. */
+    private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): Boolean {
+        val kind = com.tmplayer.data.ArchiveSniff.kindOf(joinedReader(client, sources))
+        Log.i("Archive", "sniff: ${kind ?: "none"}")
+        return kind != null
+    }
+
+    private fun joinedReader(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): com.tmplayer.data.ZipSource {
         val whole = joinedUri(sources)
         val total = sources.sumOf { it.second }
         val factory = JoinedDataSource.Factory(
@@ -7954,7 +7984,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             DefaultDataSource.Factory(this, TdDataSource.Factory(client)),
             ::leftPiece,
         )
-        val archive = object : com.tmplayer.data.ZipSource {
+        return object : com.tmplayer.data.ZipSource {
             override val size: Long = total
             override suspend fun read(offset: Long, length: Int): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val want = minOf(length.toLong(), total - offset).toInt()
@@ -7979,6 +8009,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }
         }
+    }
+
+    /**
+     * Reads the archive's headers through the joined pieces and finds the stored video in it: where
+     * its bytes are in them ([com.tmplayer.data.ArchiveWindows]), one window for a ZIP or a RAR, one a
+     * volume for a RAR set ([volumes]), which [joinedUri] shows to the player as the whole file. Null
+     * with the reason on screen when the archive cannot be read, holds no video, or its video is
+     * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
+     */
+    private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean): List<com.tmplayer.data.ArchiveSlice>? {
+        val archive = joinedReader(client, sources)
         return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null)) {
             is com.tmplayer.data.ArchiveWindows.Opened.Refused -> {
                 showError(opened.reason, retryable = opened.retryable)
@@ -8065,6 +8106,36 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
             val _ = runCatching { Td.cancelDownload(id) }
             if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
+        }
+    }
+
+    /**
+     * The reading of a joined video (a split set, a RAR set's volumes) is near the end of a piece:
+     * the next piece's download starts now, below the playing stream's priority, so its first bytes
+     * are already on the way when the player reaches the seam instead of a cold start there. A failed
+     * request is only logged: the reader opens the piece itself at the seam as before.
+     */
+    private fun nearSeam(uri: android.net.Uri, offset: Long, lead: Long) {
+        if (uri.scheme != "tdfile") return
+        val id = uri.authority?.toIntOrNull() ?: return
+        // Asked from the reader's thread: nothing is asked once the player is gone, the piece is no
+        // longer this session's, or the viewer's data-saver or low-storage bound is on for it.
+        val allowed = SeamPrefetch.allowed(
+            playerBound = player != null && !isFinishing && !isDestroyed,
+            pieceInSession = id in heldPieceIds,
+            saveDataActive = SaveDataStreams.isActive(id),
+            lowStorageRolling = LowStorageStreams.isRolling(id),
+        )
+        if (!allowed) return
+        App.backgroundScope.launch {
+            if (player == null || isFinishing || isDestroyed) return@launch
+            if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
+            val started = android.os.SystemClock.elapsedRealtime()
+            val result = runCatching {
+                Td.awaitConnectedSession().client.downloadFile(id, SEAM_PRIORITY, offset, lead, false)
+            }
+            val failed = result.exceptionOrNull() ?: result.getOrNull()?.errorMessage
+            com.tmplayer.platform.Logger.i("Joined", "next piece $id asked $lead bytes at $offset ahead of the seam in ${android.os.SystemClock.elapsedRealtime() - started} ms" + (failed?.let { ", failed: $it" } ?: ""))
         }
     }
 
@@ -13700,6 +13771,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         /** 1..32; the same top slot the streaming path asks for. */
         private const val DOWNLOAD_PRIORITY = 32
+
+        /** The next piece's fetch ahead of a seam: below the playing stream's 32, so it never starves it. */
+        private const val SEAM_PRIORITY = 16
 
         /** Deep enough for Media3's own wrapping, short enough not to walk a cycle. */
         private const val MAX_CAUSE_HOPS = 6

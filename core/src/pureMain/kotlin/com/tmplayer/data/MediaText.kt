@@ -51,6 +51,8 @@ object MediaText {
 
     /** The smallest plain `.zip` that is a video in a box: phone backups and mod zips are smaller or unnamed like a release. */
     const val MIN_ZIP_VIDEO_BYTES = 100L * 1024 * 1024
+    const val UNNAMED_SET_PIECE_BYTES = 700L * 1024 * 1024
+    const val UNNAMED_LATER_PIECE_BYTES = 150L * 1024 * 1024
 
     /**
      * Whether a document is a video kept in a ZIP or a RAR, to be played out of it ([ZipArchive],
@@ -62,11 +64,16 @@ object MediaText {
      * Whether the video inside can play is not known from the name: a stored (uncompressed) one
      * streams, a compressed one is told so when opened.
      */
-    fun looksLikeVideoArchive(fileName: String, sizeBytes: Long): Boolean {
+    fun looksLikeVideoArchive(fileName: String, sizeBytes: Long): Boolean = looksLikeVideoArchive(fileName, sizeBytes, byNameOnly = false)
+
+    /** [byNameOnly]: only a name that reads like a release counts, as for choosing between a file name and its caption. */
+    private fun looksLikeVideoArchive(fileName: String, sizeBytes: Long, byNameOnly: Boolean): Boolean {
         val name = fileName.trim()
         if (name.isEmpty()) return false
+        // An old style volume (`.r00`) is a row of its own among the archives, as before.
+        if (name.length > 4 && name[name.length - 3] in "rR" && name[name.length - 4] == '.' && name.takeLast(2).all { it.isDigit() }) return false
         val piece = SplitPieces.pieceOf(name)
-        // A volume of a real multi-volume RAR set (`.part1.rar`) is no archive of one video.
+        // A volume of a release-named RAR set (`.part1.rar`) is a piece of one video, listed through its piece branch; a lone volume of any other name is no archive of one video.
         val whole = name.endsWith(".zip", ignoreCase = true) || (name.endsWith(".rar", ignoreCase = true) && !RAR_VOLUME.containsMatchIn(name))
         val base = when {
             piece != null && (piece.base.endsWith(".zip", ignoreCase = true) || piece.base.endsWith(".rar", ignoreCase = true)) -> piece.base
@@ -80,7 +87,17 @@ object MediaText {
         if (isAudioPack(stem)) return false
         val release = stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
-        if (!release) return false
+        if (!release) {
+            if (byNameOnly) return false
+            // A set named like nothing ("Family Trip (2025).part1.rar", a hash, a bare title) is cut from one big
+            // file, and only a video-sized set counts: a single piece of UNNAMED_SET_PIECE_BYTES or more, or a
+            // later piece of UNNAMED_LATER_PIECE_BYTES or more (the first is as large, so 2 pieces make 300 MB).
+            // A small piece alone (a photo pack, a small part 2) stays an archive row, and so does any name with
+            // a photo, document or audio word. The set's total is judged again by Archives.listed. Whether the
+            // video inside is stored is read from the RAR headers when it is opened.
+            if (piece == null || hasNonVideoWord(stem)) return false
+            return sizeBytes >= UNNAMED_SET_PIECE_BYTES || (piece.number >= 2 && sizeBytes >= UNNAMED_LATER_PIECE_BYTES)
+        }
         // A piece of a numbered set is one whatever its size (the last is the remainder); a lone
         // archive has to be as large as a video to be taken for one.
         return piece != null || sizeBytes >= MIN_ZIP_VIDEO_BYTES
@@ -101,10 +118,10 @@ object MediaText {
         val name = fileName.trim()
         if (name.isEmpty() || caption.isNullOrBlank()) return fileName
         val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
-        if (looksLikeVideoArchive(name, Long.MAX_VALUE)) return fileName
+        if (looksLikeVideoArchive(name, Long.MAX_VALUE, byNameOnly = true)) return fileName
         val line = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return fileName
         if (line.length > MediaName.MAX_NAME_CHARS || !line.endsWith(suffix, ignoreCase = true)) return fileName
-        return if (looksLikeVideoArchive(line, Long.MAX_VALUE)) line else fileName
+        return if (looksLikeVideoArchive(line, Long.MAX_VALUE, byNameOnly = true)) line else fileName
     }
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */
@@ -121,9 +138,19 @@ object MediaText {
         return !Regex("""\b(2160p|1080p|720p|480p)\b""", RegexOption.IGNORE_CASE).containsMatchIn(stem)
     }
 
+    /** Words that say an unnamed archive holds photos, documents or audio, whatever its size. */
+    private val NON_VIDEO_WORDS = setOf(
+        "photo", "photos", "picture", "pictures", "pics", "images", "image", "wallpapers", "scans", "scan",
+        "document", "documents", "docs", "doc", "pdf", "ebook", "ebooks", "books", "backup", "backups",
+        "music", "audio", "audiobook", "mp3", "flac", "soundtrack", "ost", "album", "songs",
+    )
+
+    private fun hasNonVideoWord(stem: String): Boolean =
+        stem.lowercase().split(Regex("[^a-z0-9]+")).any { it in NON_VIDEO_WORDS || it in AUDIO_WORDS }
+
     private val ARCHIVE_SUFFIX = Regex("""\.(zip|rar)(\.\d{1,4})?$""", RegexOption.IGNORE_CASE)
 
-    private val RAR_VOLUME = Regex("""\.part\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
+    private val RAR_VOLUME = Regex("""[._\s-]part[._\s-]?\d{1,4}\.rar$""", RegexOption.IGNORE_CASE)
 
     /**
      * The one marker worth a badge: how sharp the file is.
@@ -183,8 +210,44 @@ object MediaText {
         if (base.isEmpty()) return true
         // A story saved from Instagram is named by its media id: "AQN" or "AQO" and sixty random characters.
         if (INSTAGRAM_ID.matches(shown) || (shown.length >= 16 && looksLikeAnId(shown))) return true
+        // "Th.mp4": a Latin name of one or two letters and nothing else says nothing a viewer can choose by
+        // (a two character title in another script, "鬼滅", is a real one and stays).
+        if (base.length <= 2 && base.all { it in 'a'..'z' }) return true
+        if (hashName(shown) != null) return true
         return GENERIC_NAMES.any { it.matches(base) }
     }
+
+    /**
+     * A name that is a short hash, with an episode number before it or not ("52 356d77", "49_19d1d2",
+     * "f16e1c"): what a bot or a file host leaves when it renames a file. Gives the episode number
+     * (0 when the name has none) or null when the name is anything else. [stem] has no extension.
+     */
+    internal fun hashName(stem: String): Int? {
+        val match = HASH_NAME.matchEntire(stem.trim()) ?: return null
+        if (!isHashToken(match.groupValues[2])) return null
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
+
+    /** The episode a file named by a number and a hash carries (52 for "52 356d77.mp4"), or null for any other name. */
+    fun hashEpisode(fileName: String): Int? = hashName(fileName.trim().substringBeforeLast('.'))?.takeIf { it > 0 }
+
+    /**
+     * One word of 6 to 15 hexadecimal characters with at least a digit and a letter, which is no
+     * episode mark ("e01e02", "s01e02") and no codec or size tag: "356d77", "19d1d2", "f16e1c".
+     */
+    fun isHashToken(word: String): Boolean {
+        if (word.length !in 6..15 || !word.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
+        if (word.none { it.isDigit() } || word.none { it.isLetter() }) return false
+        // At least 2 digits (a real hash may hold a single letter: "356d77"), so "Dec2023" and "Feb2024" (a month and a year) are no hash.
+        if (word.count { it.isDigit() } < 2) return false
+        if (MONTH_YEAR.matches(word)) return false
+        return !EPISODE_TOKEN.matches(word)
+    }
+
+    private val MONTH_YEAR = Regex("""(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\d{2,4}""", RegexOption.IGNORE_CASE)
+
+    private val HASH_NAME = Regex("""(?:(\d{1,4})[ _.-]+)?([0-9a-fA-F]{6,15})""")
+    private val EPISODE_TOKEN = Regex("""(s\d+)?(e\d+){1,3}""", RegexOption.IGNORE_CASE)
 
     /**
      * One word that is a random id and no word of any language: [MIN_ID_LENGTH] or more letters, digits
@@ -356,9 +419,44 @@ object MediaText {
         RegexOption.IGNORE_CASE,
     )
 
-    private fun isFactLine(line: String): Boolean {
-        val match = FACT_LINE.find(line) ?: return false
-        return match.groupValues[1].lowercase().replace(SPACES, " ").trim() in FACT_KEYS
+    private fun isFactLine(line: String): Boolean = factOf(line)?.first in FACT_KEYS
+
+    /** The keys that name the video itself, for a caption's title. */
+    private val NAME_KEYS = setOf("file name", "filename", "name", "title", "movie name", "video name")
+
+    /**
+     * A caption line "key: value" as (key, value), the key folded to plain lowercase letters (so
+     * small capitals and styled letters read as plain ones), or null for a line that is no fact.
+     */
+    private fun factOf(line: String): Pair<String, String>? {
+        val folded = MediaName.foldedLetters(line)
+        val match = FACT_LINE.find(folded) ?: return null
+        val key = match.groupValues[1].lowercase().replace(SPACES, " ").trim()
+        return key to folded.substring(match.range.last + 1).trim()
+    }
+
+    /** A letter, a digit or a symbol outside the basic plane (an emoji): a line of bullets and colons has none. */
+    private fun hasWords(text: String): Boolean = text.any { it.isLetterOrDigit() || it.isSurrogate() }
+
+    /**
+     * The title a caption gives: the first line that is no fact about the file (size, quality,
+     * links) as it is, or the value of a name line ("File name: ...", "Title - ..."), a file name
+     * read down to its title. "" when the caption has none.
+     */
+    fun captionTitleOf(caption: String): String {
+        for (raw in caption.lineSequence()) {
+            val line = raw.trim()
+            if (!hasWords(line)) continue
+            val fact = factOf(line)
+            val text = when {
+                fact == null || fact.first !in FACT_KEYS -> line
+                fact.first in NAME_KEYS -> fact.second
+                else -> continue
+            }
+            if (!hasWords(text)) continue
+            return if (isReleaseNameLine(text, emptySet())) MediaName.parse(text.take(RELEASE_LINE_CAP)).title else text
+        }
+        return ""
     }
 
     /** Lowercase letters and digits with one space between runs, so "A.B_C" and "a b c" match. */

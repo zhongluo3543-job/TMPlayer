@@ -630,6 +630,8 @@ object SeriesShelf {
         val title = when {
             renamed != null -> renamed
             item.versions.size > 1 || item.parts.size > 1 || item.isJoined -> filmTitle(item)
+            // "52 356d77.mp4" with no caption: the hash is no title, the number is the episode.
+            item.caption.isBlank() && MediaText.hashEpisode(item.fileName) != null -> L.messages.seriesEpisode(MediaText.hashEpisode(item.fileName)!!)
             item.fileName.isBlank() || item.genericFileName -> item.title
             else -> item.fileTileTitle ?: item.title
         }
@@ -866,8 +868,9 @@ object SeriesShelf {
         durationOf: (MediaItem) -> Int,
     ): Series {
         // A release with no season (the fansub form, a bare "Ep 04") is season one, unless every
-        // file that does name a season names the same one.
-        val named = files.mapNotNull { it.name.season }.distinct()
+        // file that does name a season names the same one. Season 0 is specials only ("S00", "SP",
+        // "OVA"): a lone special never makes season 0 the home of the files with no season.
+        val named = files.mapNotNull { it.name.season }.filter { it > 0 }.distinct()
         val defaultSeason = named.singleOrNull() ?: 1
         val episodes = files
             // A split episode's halves ("E06a", "E06b") are rows of their own: they are not copies.
@@ -893,6 +896,8 @@ object SeriesShelf {
             .groupBy { it.season }
             .sortedByKey()
             .map { (number, list) -> SeriesSeason(number, list.sortedWith(compareBy({ it.episode }, { it.part }))) }
+            // Specials (season 0) come last, so a show opens on its first season and "up next" is never a special.
+            .let { all -> all.filter { it.number != 0 } + all.filter { it.number == 0 } }
         // "harbour_notes_720p" is the same show as "Harbour.Notes", but the second is how to write it.
         // A file that joined under another name is a last resort for the title.
         // Each title keyed once, not once per comparison of a sort.

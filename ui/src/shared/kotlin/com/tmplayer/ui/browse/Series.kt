@@ -286,6 +286,16 @@ fun keepNextHasNext(series: Series, finished: (MediaItem) -> Boolean): Boolean {
 fun seriesSummary(series: Series): String =
     LocalStrings.current.seriesSummary(series.seasons.size, series.episodeCount)
 
+/**
+ * The show page's header count: the seasons and episodes of the tabs it draws ([guide], the whole
+ * list the metadata knows), so the header and the tabs agree; the chat's own count with no guide.
+ */
+@Composable
+fun seriesSummary(series: Series, guide: List<EpisodeGuide.Season>?): String {
+    val counts = SeriesGuideRows.counts(guide) ?: return seriesSummary(series)
+    return LocalStrings.current.seriesSummary(counts.first, counts.second)
+}
+
 /** "3 of 18 watched", "All watched", or nothing for a show not yet started. */
 @Composable
 fun seriesProgressLine(progress: SeriesProgress): String? {
@@ -1117,6 +1127,11 @@ fun SeriesPanel(
      * the versions chip out, and each row plays the copy [SeriesWatch.pick] chooses.
      */
     versions: EpisodeVersionChoice? = null,
+    /**
+     * Whether the chat has been searched through for the show ([WholeSeries.Whole.complete]). Until
+     * it has, the page lists what is held and calls nothing missing: the rest may be a page away.
+     */
+    complete: Boolean = true,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -1134,7 +1149,9 @@ fun SeriesPanel(
     // Every season and episode the metadata knows, with the chats' videos laid over them; null
     // (the page as it always was) with no metadata, for a wrong match, or while it is switched off.
     val today = remember { SeriesGuideRows.today() }
-    val full = remember(series, meta, extras, today) { SeriesGuideRows.full(series, meta, extras, today) }
+    val full = remember(series, meta, extras, today, complete) {
+        if (complete) SeriesGuideRows.full(series, meta, extras, today) else null
+    }
     val guide = if (onlyMine) null else full
     val stops = remember(series, guide) { guide ?: SeriesGuideRows.held(series) }
     var season by rememberSaveable(series.key) {
@@ -1201,7 +1218,7 @@ fun SeriesPanel(
         }
     }
     // Download is for the season shown, so its buttons follow the season picked.
-    val downloads = onDownload != null && SeasonDownload.anySavable(shown)
+    val downloads = onDownload != null && !SeasonDownload.restricted(shown)
     val buttons = rememberSeasonButtons(downloads, watch, series, shown, downloadedIds)
     val bothDownloads = downloads && SeasonDownload.unwatchedDiffers(shown, watch.finished)
 
@@ -1400,6 +1417,7 @@ fun SeriesPanel(
             if (portraitCentered) {
                 SeriesPortraitFacts(
                     series = series,
+                    guide = guide,
                     progress = progress,
                     meta = meta,
                     extras = extras,
@@ -1414,7 +1432,7 @@ fun SeriesPanel(
                     FactLine(
                         listOfNotNull(
                             meta?.year?.takeIf { yearInFacts }?.let { Fact(it.toString()) },
-                            Fact(seriesSummary(series)),
+                            Fact(seriesSummary(series, guide)),
                             seriesProgressLine(progress)?.let { Fact(it, accent = true) },
                             chatTitle?.takeIf { it.isNotBlank() }?.let { Fact(it) },
                         ),
@@ -1727,6 +1745,9 @@ fun SeriesPanel(
                             guide = guide != null,
                             onMore = if (reallyTv) null else ({ uiState.moreOpen = true }),
                         )
+                    }
+                    if (!complete) {
+                        Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                     }
                     if (!reallyTv) {
                         SeriesFilterAndGuideBar(
@@ -2262,6 +2283,7 @@ private fun filterSeriesEpisodeRows(
 @Composable
 private fun SeriesPortraitFacts(
     series: Series,
+    guide: List<EpisodeGuide.Season>?,
     progress: SeriesProgress,
     meta: com.tmplayer.online.MetaInfo?,
     extras: com.tmplayer.online.MetaExtras?,
@@ -2275,7 +2297,7 @@ private fun SeriesPortraitFacts(
     val score = remember(extras, meta?.provider) {
         primaryScoreOf(extras, meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb)
     }
-    val summary = seriesSummary(series)
+    val summary = seriesSummary(series, guide)
     val progressText = seriesProgressLine(progress)
     val facts = remember(meta?.year, extras, summary, progressText, chatTitle, unmatched, s) {
         if (unmatched) {
@@ -2476,7 +2498,6 @@ private fun SeriesFilterAndGuideBar(
 ) {
     val s = LocalStrings.current
     val selectedStop = remember(stops, selectedNumber) { stops.firstOrNull { it.number == selectedNumber } }
-    val hasMissingSeason = remember(stops, guide) { guide && stops.any { it.state == EpisodeGuide.State.Missing } }
     val guideCount = remember(selectedStop, guide, s) {
         if (!guide || selectedStop == null) {
             null
@@ -2520,15 +2541,6 @@ private fun SeriesFilterAndGuideBar(
         if (guideCount != null) {
             Text(
                 guideCount,
-                style = MaterialTheme.typography.labelMedium,
-                color = Tone.muted,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        if (hasMissingSeason) {
-            Text(
-                s.seriesNotInChats,
                 style = MaterialTheme.typography.labelMedium,
                 color = Tone.muted,
                 maxLines = 1,

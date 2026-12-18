@@ -96,10 +96,10 @@ class WebRulesTest {
 
     @Test
     fun `the size limits hide what is outside them and say how many`() {
-        val videos = screen(arrayOf(raw(1, "A.mkv", size = 10 * mb), raw(2, "B.mkv", size = 0.0), raw(3, "C.mkv"))).videos
+        val videos = screen(arrayOf(raw(1, "Alpha.mkv", size = 10 * mb), raw(2, "Bravo.mkv", size = 0.0), raw(3, "Cedar.mkv"))).videos
         val shelf = shelf(videos, "Name", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray())
         assertEquals(1, shelf.hiddenBySize)
-        assertEquals(listOf("B", "C"), shelf.tiles.map { it.title })
+        assertEquals(listOf("Bravo", "Cedar"), shelf.tiles.map { it.title })
     }
 
     @Test
@@ -315,9 +315,14 @@ class WebRulesTest {
         assertEquals("ZIP", archive("Harbour Notes S01.zip", null)!!.badge)
         assertEquals("RAR", archive("Harbour.Notes.part2.rar", null)!!.badge)
         assertEquals("7z", archive("notes", "application/x-7z-compressed")!!.badge)
-        // A stored RAR of video size is a video now, as a ZIP is; its volumes stay archives.
+        // A stored RAR of video size is a video now, as a ZIP is; its release-named volumes are pieces of one video.
         assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.rar", 2_000 * mb))
-        assertFalse(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.part1.rar", 2_000 * mb))
+        assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay.part1.rar", 2_000 * mb))
+        assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay_part1.rar", 2_000 * mb))
+        assertTrue(looksLikeVideoArchive("Quiet.Valley.2019.1080p.BluRay part1.rar", 2_000 * mb))
+        assertTrue(looksLikeVideoArchive("holiday_trip_part1.rar", 2_000 * mb))
+        assertFalse(looksLikeVideoArchive("holiday_photos_part1.rar", 2_000 * mb))
+        assertFalse(looksLikeVideoArchive("holiday_trip_part1.rar", 20 * mb))
         val pieces = (1..3).map { raw(it, "Quiet.Valley.2019.1080p.mkv.00$it", size = 3_900 * mb, mime = "application/octet-stream") }
         val videos = screen(pieces.toTypedArray()).videos
         val tile = shelf(videos, "Newest", 50 * mb, 8 * 1024 * mb, emptyArray(), emptyArray()).tiles.single()
@@ -445,6 +450,7 @@ class WebRulesTest {
         continueWatching: Boolean = true,
         recentlyAdded: Boolean = true,
         starredRows: Boolean = true,
+        hideWatched: Boolean = false,
         order: String? = null,
     ): WebHomeLayout {
         val o: dynamic = js("({})")
@@ -453,7 +459,26 @@ class WebRulesTest {
         o.continueWatching = continueWatching
         o.recentlyAdded = recentlyAdded
         o.starredRows = starredRows
+        o.hideWatched = hideWatched
         return o.unsafeCast<WebHomeLayout>()
+    }
+
+    @Test
+    fun `Settings Home: Hide watched takes watched videos out of Recently added, garbage ids change nothing`() {
+        val saved = chat(1.0, "Me", saved = true)
+        val mine = videosIn(1.0, 10 to "Quiet.Coast.2021.1080p.mkv", 11 to "Night.Ferry.2020.mkv")
+        val ids = mine.map { it.id }
+        fun shown(hide: Boolean, watched: Array<String>) = home(
+            emptyArray(), arrayOf(saved), emptyArray(), arrayOf(chatVideos(1.0, mine)), emptyArray(), false,
+            layout(hideWatched = hide), null, false, watched,
+        ).first { it.kind == "recent" }.tiles.mapNotNull { it.video?.id }
+        val watched = arrayOf(mine[0].id)
+        assertTrue(mine[0].id in shown(false, watched))
+        assertFalse(mine[0].id in shown(true, watched))
+        assertTrue(mine[1].id in shown(true, watched))
+        val garbage = arrayOf("", "x", "1:", ":2", "a:b", "1:2:3", "\u0000", "9e99:1")
+        assertEquals(ids.toSet(), shown(true, garbage).toSet())
+        assertTrue(webWatchedKeys(garbage).isEmpty())
     }
 
     @Test

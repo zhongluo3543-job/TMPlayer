@@ -395,10 +395,30 @@ class TelegramPlayerMedia(
                     if (lowStorage) background.launch { val _ = runCatching { Td.deleteFile(id) } }
                 }
             },
+            onNearSeam = { index, from, lead ->
+                val id = sources[index].fileId
+                // Streamed pieces only: a downloaded one is on the disk already. Below the playing
+                // stream's priority; a failed request leaves the read to open the piece cold, as before.
+                if (sources[index].file == null && id != 0) {
+                    background.launch {
+                        val started = System.currentTimeMillis()
+                        val failure = runCatching { client.downloadFile(id, SEAM_PRIORITY, from, lead, false).errorMessage }
+                        Logger.i(TAG, "Joined: piece ${index + 1} asked $lead bytes at $from ahead of the seam in ${System.currentTimeMillis() - started} ms" +
+                            (failure.exceptionOrNull()?.let { ", failed: ${it.message}" } ?: failure.getOrNull()?.let { ", failed: $it" } ?: ""))
+                    }
+                }
+            },
+            bytesPerSecond = { if (item.durationSec > 0) sources.sumOf { it.size } / item.durationSec else 0L },
         )
         var name = SplitPieces.baseOf(playable.first().fileName.ifBlank { item.fileName })
         var played: StreamBytes = bytes
-        if (com.tmplayer.data.Archives.opensAsContainer(name)) {
+        // The name says ZIP or RAR, or the first bytes do (a "Movie.mkv.001" that is a ZIP).
+        val sniffed = com.tmplayer.data.ArchiveSniff.kindOf(object : com.tmplayer.data.ZipSource {
+            override val size: Long = bytes.size
+            override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
+        })
+        if (sniffed != null) Logger.i("Archive", "sniff: $sniffed")
+        if (com.tmplayer.data.Archives.opensAsContainer(name) || sniffed != null) {
             // A ZIP's directory is in its last piece: a missing piece means it cannot be read. A RAR
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(playable.first().fileName)
@@ -761,6 +781,9 @@ class TelegramPlayerMedia(
 
         /** Android's player asks for the whole film at the same priority. */
         const val WHOLE_FILE_PRIORITY = 32
+
+        /** The next piece's fetch ahead of a seam: below the playing stream's 32. */
+        const val SEAM_PRIORITY = 16
 
         fun hasRoomWithoutEviction(freeBytes: Long, sizeBytes: Long): Boolean =
             sizeBytes > 0L && freeBytes >= CacheShelf.HEADROOM_BYTES && freeBytes - CacheShelf.HEADROOM_BYTES >= sizeBytes

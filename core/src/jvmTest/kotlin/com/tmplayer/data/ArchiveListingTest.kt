@@ -19,7 +19,8 @@ class ArchiveListingTest {
         assertTrue(Archives.worthListing("Night.Train.2019.1080p.rar", 80_000_000))
         assertTrue(Archives.worthListing("Show.S01E02.7z", 5_000_000))
         assertTrue(Archives.worthListing("Movie.mkv.rar", 1_000))
-        assertTrue(Archives.worthListing("Course.part2.rar", 600L * 1024 * 1024))
+        // A large piece of an unnamed set is a video now (MediaText.looksLikeVideoArchive), so no row for it.
+        assertFalse(Archives.worthListing("Course.part2.rar", 600L * 1024 * 1024))
         assertFalse(Archives.worthListing("Phone backup 2026.zip", 80_000_000))
         assertFalse(Archives.worthListing("Magisk-module.zip", 3_000_000))
         assertFalse(Archives.worthListing("photos.tar.gz", 200_000_000))
@@ -54,11 +55,12 @@ class ArchiveListingTest {
     fun `every reason says the file cannot be played and what to do`() {
         for (name in listOf("A.1080p.rar", "A.1080p.part1.rar", "A.1080p.7z")) {
             val reason = file(name).reason
-            assertTrue(reason.startsWith("Compressed"), reason)
-            assertTrue("cannot be played" in reason, reason)
+            assertTrue(reason.length < 130, reason)
+            assertTrue("file manager" in reason || "first part" in reason, reason)
         }
+        assertTrue("can't stream" in file("A.1080p.rar").reason)
         assertTrue("password" in file("A.1080p.rar", locked = true).reason)
-        assertTrue("very large" in file("A.1080p.rar", size = 3 * gb).reason)
+        assertTrue("too big" in file("A.1080p.rar", size = 3 * gb).reason)
     }
 
     @Test

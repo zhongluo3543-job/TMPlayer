@@ -880,6 +880,14 @@ class GarbageInputTest {
                 }
                 SessionCheck.isAuthError(401, text)
             }
+            survive("StreamPulse and ReSource", text) {
+                for (t in listOf(Long.MIN_VALUE, -1L, 0L, text.length.toLong(), Long.MAX_VALUE)) {
+                    StreamPulse.note(t, AccountStamp(t, text))
+                    StreamPulse.flowing(t, AccountStamp(t, text), t)
+                    ReSource.allowed(t, t, AccountStamp(t, text), AccountStamp(t, null))
+                }
+                StreamPulse.resetForTest()
+            }
             survive("ChatSubtitles.tagsOf and rank", text) {
                 ChatSubtitles.tagsOf(text)
                 ChatSubtitles.languageCode(text)
@@ -1663,6 +1671,80 @@ class GarbageInputTest {
                 check(got === direct || com.tmplayer.online.MetaProxy.wholeJson(got.body)) { "garbage passed on" }
             }
         }
+        assertNoFailures()
+    }
+
+    /** Download time left: NaN, negative, huge and zero inputs never throw and never draw a number. */
+    @Test
+    fun downloadRateGarbageGivesNoEstimate() {
+        val doubles = listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0, 0.0, 1e308)
+        val longs = listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)
+        for (a in doubles) for (b in doubles) for (dt in longs) {
+            survive("DownloadRate.smooth", "$a $b $dt") {
+                val r = DownloadRate.smooth(a, b, dt)
+                check(r.isFinite() && r >= 0.0) { "bad rate $r" }
+                check(DownloadRate.toRate(r) >= 0L) { "bad toRate" }
+            }
+        }
+        for (rem in longs) for (rate in longs) for (span in longs) {
+            survive("DownloadRate.etaSeconds", "$rem $rate $span") {
+                val eta = DownloadRate.etaSeconds(rem, rate, span)
+                check(eta == null || eta in 1..DownloadRate.MAX_SECONDS) { "bad eta $eta" }
+            }
+        }
+        assertNoFailures()
+    }
+
+    /** The joined-piece seam lookahead: any piece sizes, positions and windows give a place or null, never a throw. */
+    @Test
+    fun pieceSeamSurvivesGarbage() {
+        val sizes = listOf(emptyList(), listOf(-5L, 0, 3), listOf(Long.MAX_VALUE / 4, 1), listOf(0L, 0L))
+        val spots = listOf(-1L, 0L, 1L, 2L, Long.MAX_VALUE, Long.MIN_VALUE)
+        for (s in sizes) {
+            val map = com.tmplayer.player.PieceMap(s)
+            for (at in spots) {
+                survive("PieceSeam", "$s $at") {
+                    val _ = com.tmplayer.player.PieceSeam.next(map, at, listOf(-3L, 0L, 99L), com.tmplayer.player.PieceMap(listOf(1L, -1L)), at)
+                    val _ = com.tmplayer.player.PieceSeam.due(at, at, at)
+                }
+            }
+        }
+        assertNoFailures()
+    }
+
+    /** Archive names and the content sniff: any text or bytes give a piece or null, never a crash. */
+    @Test
+    fun archiveNamesAndSniffSurviveGarbage() {
+        for (text in texts + listOf("_zip.001", " rar.1", ".r00", "x.r99", ".rar", "Part1.rar", "-part-.rar", "zip.0000")) {
+            survive("ArchiveNames", text) {
+                SplitPieces.pieceOf(text)
+                Archives.opensAsContainer(text)
+                Archives.blockedOnOpen(text)
+                Archives.kindOf(text)
+            }
+        }
+        for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body) }
+        assertNoFailures()
+    }
+
+    @Test
+    fun `garbage season numbers never become the default season`() {
+        val names = listOf("Show S-1E01.mp4", "Show S99999E01.mp4", "Show S00E01.mp4", "Show S00E02.mp4", "Show S0E3.mp4")
+        var id = 1L
+        val items = names.map { MediaItem(7, id++, 0, it, 1, 60, "video/mp4", 0, null, id.toInt(), fileName = it) }
+        SeriesShelf.arrange(items)
+        SeriesShelf.arrange(items.filter { "S00" in it.fileName || "S0E" in it.fileName })
+    }
+
+    @Test
+    fun captionTitleOfSurvivesGarbage() {
+        val texts = listOf(
+            "", "\n\n\n", ":", "File name:", "File name: ", "Title - ", "\uD835\uDC00\uD835\uDC01", "\uFE0F\u200B",
+            "Size: 1.2 GB\nQuality: 1080p", "x".repeat(50_000), "a:b:c:d\n".repeat(5_000),
+            "File name: " + "Movie.2020.1080p.".repeat(2_000), "\u0000\uFFFF\uD800",
+        )
+        for (t in texts) survive("captionTitleOf", t) { MediaText.captionTitleOf(t) }
+        assertEquals("", MediaText.captionTitleOf("Size: 1 GB\nQuality: 720p"))
         assertNoFailures()
     }
 }

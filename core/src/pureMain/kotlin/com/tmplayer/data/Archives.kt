@@ -143,11 +143,14 @@ object Archives {
 
     /** A volume is named first (it is never whole), then a password, then a size nobody opens in place. */
     fun why(file: ArchiveFile): ArchiveWhy = when {
-        file.volume -> ArchiveWhy.Volume
+        file.volume && !isFirstVolume(file.fileName) -> ArchiveWhy.Volume
         file.locked -> ArchiveWhy.Password
         file.sizeBytes >= HUGE_BYTES -> ArchiveWhy.Huge
         else -> ArchiveWhy.Compressed
     }
+
+    /** The first piece of a numbered set (`.part1.rar`, `.zip.001`): told to open as it is, not to "open the first part". */
+    private fun isFirstVolume(fileName: String): Boolean = SplitPieces.pieceOf(fileName)?.number == 1
 
     /** From here an archive is named as very large: TMPlayer never opens it, whatever kind it is. */
     const val HUGE_BYTES = 2L * 1024 * 1024 * 1024
@@ -195,6 +198,8 @@ object Archives {
      * for the phone, the television and the desktop.
      */
     fun opensAsContainer(fileName: String): Boolean {
+        // "Name.r00" is the second volume: opened alone it starts elsewhere. The set opens by its "Name.rar".
+        if (fileName.trim().matches(OLD_VOLUME)) return false
         val base = SplitPieces.baseOf(fileName.trim())
         return base.endsWith(".zip", ignoreCase = true) || base.endsWith(".rar", ignoreCase = true)
     }
@@ -228,16 +233,17 @@ object Archives {
 
     /** The archive's own suffixes, volumes included, taken off to read the name of what is inside. */
     private val SUFFIX = Regex(
-        """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|\.part\d{1,4}\.rar|\.[rz]\d{2})$""",
+        """(\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)(\.\d{1,4})?|[_\s-](zip|rar)\.\d{1,4}|[._\s-]part[._\s-]?\d{1,4}\.rar|\.[rz]\d{2})$""",
         RegexOption.IGNORE_CASE,
     )
+    private val OLD_VOLUME = Regex(""".+\.r\d{2}""", RegexOption.IGNORE_CASE)
     private val PASSWORD = Regex("""\b(password|passwd|pwd|pass\s*[:=])""", RegexOption.IGNORE_CASE)
 
-    private val ZIP = Regex("""\.zip$|\.zip\.\d{1,4}$|\.z\d{2}$""")
-    private val RAR = Regex("""\.rar$|\.rar\.\d{1,4}$|\.r\d{2}$""")
+    private val ZIP = Regex("""\.zip$|[._\s-]zip\.\d{1,4}$|\.z\d{2}$""")
+    private val RAR = Regex("""\.rar$|[._\s-]rar\.\d{1,4}$|[._\s-]part[._\s-]?\d{1,4}\.rar$|\.r\d{2}$""")
     private val SEVEN_ZIP = Regex("""\.7z$|\.7z\.\d{1,4}$""")
     private val OTHER = Regex("""\.(tar|gz|tgz|bz2|xz|zst)$|\.(tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$""")
-    private val VOLUME = Regex("""\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$|\.part\d{1,4}\.rar$|\.[rz]\d{2}$""")
+    private val VOLUME = Regex("""\.(7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.\d{1,4}$|[_\s-](zip|rar)\.\d{1,4}$|[._\s-]part[._\s-]?\d{1,4}\.rar$|\.[rz]\d{2}$""")
     private val ZIP_TYPES = setOf("application/zip", "application/x-zip-compressed")
     private val RAR_TYPES = setOf("application/x-rar-compressed", "application/vnd.rar", "application/x-rar")
 }

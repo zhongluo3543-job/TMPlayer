@@ -55,6 +55,16 @@ class EpisodeGuideTest {
     }
 
     @Test
+    fun `a chat of twelve against a guide of eight shows twelve rows and none missing`() {
+        val items = (1..12).map { video(it.toLong(), "El.Mochaorejas.S01E%02d.mkv".format(it)) }
+        val series = EpisodeGuide.seriesOf(items[0], items) ?: error("no series")
+        val listed = (1..8).map { MetaEpisode(1, it, "E$it", airDate = "2026-01-01") }
+        val rows = EpisodeGuide.episodes(1, series, listed, today = "2026-12-18", info = MetaSeason(1, 8))
+        assertEquals(12, rows.size)
+        assertEquals(0, rows.count { it.state == EpisodeGuide.State.Missing })
+    }
+
+    @Test
     fun `episodes are in chat, missing, or upcoming`() {
         val series = EpisodeGuide.seriesOf(chat[0], chat)
         val listed = listOf(
@@ -104,5 +114,13 @@ class EpisodeGuideTest {
         val guide = EpisodeGuide.episodes(8, series, null, today = "2026-10-06")
         assertEquals(listOf(5, 6), guide.map { it.number })
         assertEquals("S08E06a", guide.last().inChat?.code)
+    }
+
+    @Test
+    fun `a chat holding only specials does not agree with a guide of real seasons`() {
+        val specials = listOf(video(1, "Harbour.Notes.S00E01.mkv"), video(2, "Harbour.Notes.S00E02.mkv"))
+        val series = EpisodeGuide.seriesOf(specials[0], specials)
+        assertEquals(false, EpisodeGuide.agrees(series, listOf(MetaSeason(1, 3, "2021-01-01"))))
+        assertEquals(true, EpisodeGuide.agrees(series, emptyList()))
     }
 }

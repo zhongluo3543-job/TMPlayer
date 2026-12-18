@@ -73,6 +73,12 @@ data class MetaQuery(
      * for a bare "Episode N" so match-time fallbacks like "Mirzapur 3 Episode 1" can tell).
      */
     val seasonExplicit: Boolean = true,
+    /**
+     * The second title of a name like "O.M Operation Mole (Udhiram The Blood Wood)"
+     * ([ParsedName.altTitle]): searched once, and only when [title] found nothing. Not part of
+     * [cacheKey]: it is the same video, only another way to find it.
+     */
+    val altTitle: String? = null,
 ) {
     internal data class ResolveContext(
         val fileName: String,
@@ -154,9 +160,12 @@ data class MetaQuery(
         hints.takeIf { it.isNotEmpty() }?.sorted()?.joinToString("-", prefix = "hint:"),
         guests.takeIf { it.isNotEmpty() }?.map { MetaMatch.squash(it) }?.sorted()?.joinToString("-", prefix = "guests:"),
         if (usesDuration) "dur:${(durationSec + 30) / 60}" else null,
+        POSTER_RULE,
     ).joinToString("|")
 
     companion object {
+        /** Marks the poster-pick rule in [cacheKey]: bump it and kept answers are asked again, so posters are chosen anew. */
+        private const val POSTER_RULE = "pv3"
         private val FORCED = Regex("""\{tmdb-(\d{1,9})\}""", RegexOption.IGNORE_CASE)
         private val FANSUB_GROUP = Regex("""^\s*\[[^\]]{2,40}\]""")
         private val DASH_EPISODE = Regex("""\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)""")
@@ -247,6 +256,7 @@ data class MetaQuery(
                 fromLink = forced == null && link.any,
                 guests = if (parsed.episode != null) MediaName.guests(name) else emptyList(),
                 seasonExplicit = parsed.season != null || (inferredSeason != null && inferredSeason > 0),
+                altTitle = parsed.altTitle,
             ).apply {
                 resolveContext = ResolveContext(fileName = fileName, caption = caption.orEmpty())
             }
