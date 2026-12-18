@@ -57,24 +57,26 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install Android SDK components
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          # The self-hosted runner keeps its Android SDK outside the workspace.
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ ! -d "$SDK_ROOT" ]; then
-            echo "::error::Android SDK directory not found: $SDK_ROOT"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK setup action did not provide a valid SDK directory (ANDROID_HOME/ANDROID_SDK_ROOT)"
             exit 1
           fi
           SDK_ROOT="$(realpath "$SDK_ROOT")"
 
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -perm -111 2>/dev/null | sort -V | tail -n1)"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
-          if [ -z "${SDKMANAGER:-}" ] || [ ! -x "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager not found under $SDK_ROOT/cmdline-tools"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found in the configured Android SDK: $SDK_ROOT"
             exit 1
           fi
 
@@ -86,7 +88,7 @@ jobs:
             "cmake;3.22.1"
 
           # AGP resolves compileSdk 37 using the android-37 directory name.
-          if [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
           fi
 
@@ -103,7 +105,7 @@ jobs:
 
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "Android SDK: $SDK_ROOT"
+          echo "Android SDK ready: $SDK_ROOT"
           "$SDKMANAGER" --version
 
       - name: Set up Gradle
