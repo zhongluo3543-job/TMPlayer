@@ -4002,7 +4002,8 @@
     "wheel_seeks_on": "The wheel skips 10 s; Shift and the wheel change the volume",
     "wifi_only": "Wi-Fi only",
     "wifi_only_off": "Off: a large video warns you once before it starts on mobile data",
-    "wifi_only_on": "Videos you haven't downloaded won't play on mobile data, and downloads wait for Wi-Fi"
+    "wifi_only_on": "Videos you haven't downloaded won't play on mobile data, and downloads wait for Wi-Fi",
+    "update_source": "Update source"
   },
   "setup": {
     "appearance_body": "Pick a theme and how large things are drawn. The screen changes as you choose.",
