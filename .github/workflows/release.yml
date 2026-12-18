@@ -20,7 +20,7 @@ concurrency:
 jobs:
   release:
     name: Build, sign and publish ARM32 + ARM64 Android APKs
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 120
     environment: release
     steps:
