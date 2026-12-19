@@ -9,6 +9,11 @@ on:
         description: "Release version (for example 1.28.0 or 1.28.0-beta.1)"
         required: true
         type: string
+      run_tests:
+        description: "Run Android unit tests before building the release APKs"
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -150,7 +155,16 @@ jobs:
             "$TG_API_ID" "$TG_API_HASH" "$SENTRY_DSN" "$OPENSUBTITLES_API_KEY" "$MSONE_GATEWAY_KEY" "$TMDB_API_KEY" "$LOG_UPLOAD_URL" > local.properties
 
       - name: Run Android tests
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
         run: ./gradlew --no-daemon :core:jvmTest :app:testDebugUnitTest
+
+      - name: Record test selection
+        run: |
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.run_tests }}" = "true" ]; then
+            echo "Android unit tests: enabled" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Android unit tests: skipped by manual workflow input" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Install native build dependencies
         run: |
