@@ -182,7 +182,7 @@ private fun WidePicture(picture: ImageBitmap) {
 }
 
 /** The online poster's decode width: a card is at most about 180 dp wide. */
-private const val POSTER_WIDTH = 342
+private const val POSTER_WIDTH = 570
 
 /** No inline preview to show: the generated cover stands in. */
 private object NoPreview

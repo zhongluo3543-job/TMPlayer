@@ -8990,14 +8990,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             return true
         }
 
-        // Up no longer raises the player row or activates engine/undo chips on the playback
-        // surface. Menus, track pickers and other overlays keep their own navigation.
-        if (FormFactor.isTv(this) && event.keyCode == KeyEvent.KEYCODE_DPAD_UP &&
-            statusOverlay.visibility != View.VISIBLE && !TrackPickerFragment.isOpen(supportFragmentManager) &&
-            !nextUpHasTheRemote() && !skipHasTheRemote() && feedback?.offerUp != true &&
-            sheets?.isOpen != true && !detailsOpen
-        ) return true
-
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         // The quiet line about software decoding goes with the next press, which still does what
         // it does: the line asks nothing, so it never holds a key back.
@@ -10525,22 +10517,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         refreshUndoChip()
     }
 
-    /** Shows the standing offer, or takes the chip away when none stands; and the expiry with it. */
+    /** Seeking and fast-forwarding no longer raise a transient “Back to” notice. */
     private fun refreshUndoChip() {
-        val chip = undoChip ?: return
         loopHandler.removeCallbacks(undoExpiry)
-        val now = SystemClock.elapsedRealtime()
-        val offer = seekUndo.current(now)?.takeIf {
-            !locked && !inPictureInPicture && statusOverlay.visibility != View.VISIBLE
-        }
-        if (offer == null) {
-            chip.hide()
-            return
-        }
-        val wasShown = chip.isShown
-        chip.show(offer.backToMs)
-        if (!wasShown) liftCornerOffers()
-        loopHandler.postDelayed(undoExpiry, (offer.untilMs - now).coerceAtLeast(0))
+        undoChip?.hide()
     }
 
     /** The chip's tap, or Up on a television: back to where the viewer was before the jump. */

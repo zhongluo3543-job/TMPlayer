@@ -100,10 +100,21 @@ class VideoSortTest {
     }
 
     @Test
-    fun `random is a permutation of the loaded entries`() {
-        val shuffled = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
-        assertEquals(entries.toSet(), shuffled.toSet())
-        assertEquals(entries.size, shuffled.size)
+    fun `random is stable across refreshes and remains a permutation`() {
+        val first = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
+        val refreshed = VideoSorting.sort(entries.toList(), VideoSort.Random, locale = Locale.ENGLISH)
+        assertEquals(first, refreshed)
+        assertEquals(entries.toSet(), first.toSet())
+        assertEquals(entries.size, first.size)
+    }
+
+    @Test
+    fun `random keeps the relative order of existing entries when a page arrives`() {
+        val before = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
+        val added = video("A newly loaded video.mkv", date = 1)
+        val addedEntry = SeriesShelf.arrange(listOf(added), emptyMap()).single()
+        val after = VideoSorting.sort(entries + addedEntry, VideoSort.Random, locale = Locale.ENGLISH)
+        assertEquals(before, after.filter { it != addedEntry })
     }
 
     @Test

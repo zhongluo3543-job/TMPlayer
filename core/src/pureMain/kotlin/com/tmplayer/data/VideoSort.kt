@@ -78,7 +78,14 @@ object VideoSorting {
         lastPlayed: (MediaItem) -> Long? = { null },
     ): List<ShelfEntry> {
         if (sort == VideoSort.Newest || entries.size < 2) return entries
-        if (sort == VideoSort.Random) return entries.shuffled()
+        if (sort == VideoSort.Random) {
+            // Random is a presentation order, not a new shuffle on every recomposition or page
+            // return. Derive a stable pseudo-random rank from the video's Telegram identity.
+            return entries
+                .map { entry -> randomIdentity(entry) to entry }
+                .sortedWith(compareBy<Pair<String, ShelfEntry>> { randomRank(it.first) }.thenBy { it.first })
+                .map { it.second }
+        }
         val indexed = entries.withIndex().toList()
         val collator = textCollator(locale, primary = true)
         // Each entry's sort value is read once: a title is a parse, and a comparison sort asks often.
@@ -111,6 +118,19 @@ object VideoSorting {
         }
         // sortedWith is stable, and the index as the last word makes it so whatever the order says.
         return indexed.sortedWith(order.thenBy { it.index }).map { it.value }
+    }
+
+    /** Stable identity shared by the same entry across list refreshes and app restarts. */
+    private fun randomIdentity(entry: ShelfEntry): String =
+        items(entry).map { it.chatId.toString() + ":" + it.messageId.toString() }.sorted().joinToString("|")
+
+    /** FNV-1a gives identities a well-distributed, repeatable order without changing on refresh. */
+    private fun randomRank(identity: String): Long {
+        var hash = -3750763034362895579L
+        for (byte in identity.toByteArray(Charsets.UTF_8)) {
+            hash = (hash xor (byte.toLong() and 0xffL)) * 1099511628211L
+        }
+        return hash
     }
 
     /** Every file an entry stands for: a show's episodes and their copies, a film's copies. */
