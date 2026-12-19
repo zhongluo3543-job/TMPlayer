@@ -317,13 +317,8 @@ class SkipPillTvTest {
         engine.release()
     }
 
-    // From SkipKeysDispatchTest.
-    // WP-19, source level (the 11,000 line activity cannot start under Robolectric): which keys the skip
-    // pill takes on a television, and what the row's focus chain does with it.
-    //
-    // Row down: OK skips while the pill shows; Up raises the row (or takes the "Back to" chip) and never
-    // skips, since an intro silently skipped by the key that raises the controls is a surprise (designer
-    // 28, engineer correction 13). Row up: the pill is focusable and Up from the bar lands on it.
+    // Source-level checks for the TV player's Up key and seek feedback. The activity is too large
+    // to start under Robolectric, so assert the dispatch branch and the notice's visibility contract.
 
     private fun source(path: String): String {
         val here = File(path)
@@ -333,16 +328,25 @@ class SkipPillTvTest {
     private val activity get() = source("src/main/java/com/tmplayer/player/PlayerActivity.kt")
 
     @Test
-    @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
-    fun `Up over the bare picture is consumed without raising controls or skipping`() {
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `Up over the bare picture raises the player controls and does not skip`() {
         val dispatch = activity.substringAfter("override fun dispatchKeyEvent(event: KeyEvent): Boolean {").substringBefore("/** A key while the screen is locked")
-        val up = dispatch.substringAfter("// Up no longer raises the player row or activates engine/undo chips")
-            .substringBefore("if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)")
-        assertTrue("the bare-picture Up guard is TV-only", "FormFactor.isTv(this)" in up)
-        assertTrue("Up is consumed", "event.keyCode == KeyEvent.KEYCODE_DPAD_UP" in up && "return true" in up)
-        assertFalse("Up does not raise the row", "controls?.show" in up)
-        assertFalse("Up does not skip", "skipOffered()" in up)
-        assertFalse("Up does not activate the undo chip", "undoSeek()" in up)
+        val arrows = dispatch.substringAfter("KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {")
+            .substringBefore("\n            }")
+        assertTrue("the bare-picture branch is TV-only", "FormFactor.isTv(this) && !controlsUp" in arrows)
+        assertTrue("Up raises the row without moving focus to the buttons", "controls?.show(focusButtons = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)" in arrows)
+        assertTrue("the first press is consumed", "return true" in arrows)
+        assertFalse("Up does not skip an offered intro", "skipOffered()" in arrows)
+        assertFalse("Up does not seek back", "undoSeek()" in arrows)
+    }
+
+    @Test
+    fun `seek changes do not display the Back to notice`() {
+        val refresh = activity.substringAfter("private fun refreshUndoChip() {").substringBefore("\n    }")
+        assertTrue("the expiry callback is canceled", "loopHandler.removeCallbacks(undoExpiry)" in refresh)
+        assertTrue("the notice is hidden after every seek", "undoChip?.hide()" in refresh)
+        assertFalse("the notice is never shown", "undoChip?.show" in refresh)
+        assertFalse("the seek handler does not raise the old notice", "chip.show(" in refresh)
     }
 
     @Test

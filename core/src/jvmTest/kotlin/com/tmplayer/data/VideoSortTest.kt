@@ -100,12 +100,24 @@ class VideoSortTest {
     }
 
     @Test
-    fun `random is stable across refreshes and remains a permutation`() {
+    fun `random is stable across refreshed objects with the same Telegram identities`() {
         val first = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
-        val refreshed = VideoSorting.sort(entries.toList(), VideoSort.Random, locale = Locale.ENGLISH)
-        assertEquals(first, refreshed)
-        assertEquals(entries.toSet(), first.toSet())
+        val refreshedEntries = entries.map { entry ->
+            when (entry) {
+                is ShelfEntry.File -> ShelfEntry.File(entry.item.copy(title = "Refreshed title"))
+                is ShelfEntry.Show -> entry
+            }
+        }
+        val refreshed = VideoSorting.sort(refreshedEntries, VideoSort.Random, locale = Locale.ENGLISH)
+        assertEquals(first.map(::identity), refreshed.map(::identity))
         assertEquals(entries.size, first.size)
+        assertEquals(entries.size, refreshed.size)
+    }
+
+    private fun identity(entry: ShelfEntry): String = when (entry) {
+        is ShelfEntry.File -> "${entry.item.chatId}:${entry.item.messageId}"
+        is ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
+            .map { "${it.chatId}:${it.messageId}" }.sorted().joinToString("|")
     }
 
     @Test

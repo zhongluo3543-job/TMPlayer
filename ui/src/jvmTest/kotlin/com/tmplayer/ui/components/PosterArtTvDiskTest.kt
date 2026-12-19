@@ -106,6 +106,18 @@ class PosterArtTvDiskTest {
     }
 
     @Test
+    fun `the TV overview poster requests a sharper decode size`() {
+        val source = listOf(
+            File("src/shared/kotlin/com/tmplayer/ui/components/PosterArt.kt"),
+            File("ui/src/shared/kotlin/com/tmplayer/ui/components/PosterArt.kt"),
+        ).firstOrNull(File::isFile)?.readText() ?: error("PosterArt.kt source was not found")
+        assertTrue("PosterArt passes the dedicated decode width to MetaPicture",
+            "maxWidth = POSTER_WIDTH" in source)
+        assertTrue("TV poster decode width is 570 pixels",
+            "private const val POSTER_WIDTH = 570" in source)
+    }
+
+    @Test
     fun `on TV a known posterUrl skips decoding the disk thumbnail underneath`() {
         val key = "AQADtvPosterKnown02"
         HomeThumbs.keep(key, solidPortraitPng("blue.png", 0x0000FF))
