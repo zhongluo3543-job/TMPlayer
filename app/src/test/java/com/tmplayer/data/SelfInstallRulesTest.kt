@@ -100,10 +100,17 @@ class SelfInstallRulesTest {
     }
 
     @Test
-    fun `unknown signers never match`() {
-        val unsigned = installed.copy(signers = emptySet(), versionCode = 1290099)
-        assertEquals(ApkCheck.Verdict.WrongSigner, ApkCheck.verify(unsigned, installed))
-        assertEquals(ApkCheck.Verdict.WrongSigner, ApkCheck.verify(installed.copy(versionCode = 1290099), installed.copy(signers = emptySet())))
+    fun `missing signer metadata is deferred to PackageInstaller`() {
+        val newer = installed.copy(versionCode = 1290099)
+        assertEquals(ApkCheck.Verdict.Ok, ApkCheck.verify(newer.copy(signers = emptySet()), installed))
+        assertEquals(ApkCheck.Verdict.Ok, ApkCheck.verify(newer, installed.copy(signers = emptySet())))
+        assertEquals(ApkCheck.Verdict.Ok, ApkCheck.verify(newer.copy(signers = emptySet()), installed.copy(signers = emptySet())))
+    }
+
+    @Test
+    fun `a definitive signer mismatch is still rejected before installation`() {
+        val differentKey = installed.copy(signers = setOf("bb"), versionCode = 1290099)
+        assertEquals(ApkCheck.Verdict.WrongSigner, ApkCheck.verify(differentKey, installed))
     }
 
     @Test

@@ -72,10 +72,15 @@ object ApkCheck {
     fun verify(candidate: ApkFacts?, installed: ApkFacts): Verdict {
         if (candidate == null) return Verdict.Unreadable
         if (candidate.packageName != installed.packageName) return Verdict.WrongPackage
-        if (candidate.signers.isEmpty() || installed.signers.isEmpty()) return Verdict.WrongSigner
-        val sameSigner = candidate.signers == installed.signers ||
-            (candidate.pastSigners.isNotEmpty() && installed.signers.all { it in candidate.pastSigners })
-        if (!sameSigner) return Verdict.WrongSigner
+        // PackageManager can omit signing details when it parses an APK archive on some Android
+        // builds. Missing metadata is not proof of a different key: let PackageInstaller perform
+        // the authoritative signature check when the APK is installed. Reject only a definitive
+        // mismatch when both sides expose their current signers.
+        if (candidate.signers.isNotEmpty() && installed.signers.isNotEmpty()) {
+            val sameSigner = candidate.signers == installed.signers ||
+                (candidate.pastSigners.isNotEmpty() && installed.signers.all { it in candidate.pastSigners })
+            if (!sameSigner) return Verdict.WrongSigner
+        }
         if (candidate.versionCode <= installed.versionCode) return Verdict.NotNewer
         return Verdict.Ok
     }
