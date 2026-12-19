@@ -278,7 +278,7 @@ class TvKeyOwnershipTest {
         assertFalse(PlayerRemoteKeys.isInfoTap(KeyEvent.KEYCODE_INFO, downMs = 0, upMs = 100, canceled = true, longPressMs = 500))
         assertFalse(PlayerRemoteKeys.isInfoTap(KeyEvent.KEYCODE_MENU, downMs = 0, upMs = 100, canceled = false, longPressMs = 500))
         val dispatch = playerDispatch()
-        val tap = dispatch.substringAfter("// Info let go before its long press").substringBefore("if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)")
+        val tap = dispatch.substringAfter("// Info let go before its long press").substringBefore("// A scan lands once")
         assertTrue("event.keyCode == KeyEvent.KEYCODE_INFO && event.action == KeyEvent.ACTION_UP && FormFactor.isTv(this)" in tap)
         assertTrue("showPlaybackDetails()" in tap)
         assertFalse("the row being up or down does not change what Info does", "controlsUp" in tap)

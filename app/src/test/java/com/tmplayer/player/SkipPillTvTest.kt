@@ -334,22 +334,15 @@ class SkipPillTvTest {
 
     @Test
     @Config(qualifiers = "w320dp-h470dp-normal-notlong-notround-port-notnight-mdpi-finger-keyssoft-nokeys-navhidden-nonav")
-    fun `with the row down OK skips and Up raises the row without skipping`() {
+    fun `Up over the bare picture is consumed without raising controls or skipping`() {
         val dispatch = activity.substringAfter("override fun dispatchKeyEvent(event: KeyEvent): Boolean {").substringBefore("/** A key while the screen is locked")
-        val skip = dispatch.substringAfter("if (skipHasTheRemote() &&\n            (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER").substringBefore("// A stretch set to skip by itself counts down")
-        assertTrue("skipOffered()" in skip)
-        assertFalse("Up never skips", "DPAD_UP" in skip)
-        assertFalse("Down never skips", "DPAD_DOWN" in skip)
-        // Up over the bare picture raises the row, and takes the undo chip first when one stands.
-        val arrows = dispatch.substringAfter("KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {")
-        assertTrue("undoSeek()" in arrows)
-        assertTrue("controls?.show(focusButtons = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)" in arrows)
-        assertFalse("skipOffered()" in arrows)
-        // With the row up, Up from the play disc goes to the engine chip before any offer takes it.
-        val chipCheck = arrows.indexOf("controls?.upReachesEngineChip() == true")
-        assertTrue(chipCheck >= 0)
-        assertTrue("the chip is asked before Back to", chipCheck < arrows.indexOf("undoSeek()"))
-        assertTrue("and before the subtitle offer", chipCheck < arrows.indexOf("suggestAction?.invoke()"))
+        val up = dispatch.substringAfter("// Up no longer raises the player row or activates engine/undo chips")
+            .substringBefore("if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)")
+        assertTrue("the bare-picture Up guard is TV-only", "FormFactor.isTv(this)" in up)
+        assertTrue("Up is consumed", "event.keyCode == KeyEvent.KEYCODE_DPAD_UP" in up && "return true" in up)
+        assertFalse("Up does not raise the row", "controls?.show" in up)
+        assertFalse("Up does not skip", "skipOffered()" in up)
+        assertFalse("Up does not activate the undo chip", "undoSeek()" in up)
     }
 
     @Test

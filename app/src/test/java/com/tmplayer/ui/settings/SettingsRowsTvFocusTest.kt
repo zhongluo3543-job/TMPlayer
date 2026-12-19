@@ -290,9 +290,15 @@ class SettingsRowsTvFocusTest {
 
     /** A button of the "Keep this size?" prompt, by the remote (the TV button takes keys, not taps). */
     private fun answer(label: String) {
-        val button = hasText(label) and hasClickAction()
-        rule.onNode(button).requestFocus()
-        rule.onNode(button).performKeyInput { pressKey(Key.Enter) }
+        // TvConfirm opens with Undo focused. Move right for Keep, just as the remote does.
+        val undoFocused = hasText("Undo") and isFocused()
+        if (label == "Keep") {
+            rule.waitUntil(5_000) { rule.onAllNodes(undoFocused).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(undoFocused).performKeyInput { pressKey(Key.DirectionRight) }
+        }
+        val target = hasText(label) and isFocused()
+        rule.waitUntil(5_000) { rule.onAllNodes(target).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(target).performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
     }
 
@@ -337,6 +343,16 @@ class SettingsRowsTvFocusTest {
 
     private fun cover() = runBlocking { settings.coverSize.first() }
 
+    /** Wait for both the stored value and the row's collected Compose state before sending another key. */
+    private fun waitForCover(value: com.tmplayer.data.CoverSize) {
+        rule.waitUntil(5_000) {
+            cover() == value && runCatching {
+                rule.onNode(row("Cover size")).fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.StateDescription) == value.label
+            }.getOrDefault(false)
+        }
+    }
+
     @Test
     fun `Cover size steps with Right and Left, OK goes round, and it is one focus stop that keeps its height (user, 2026-12-06)`() {
         show(SettingsPage.Appearance)
@@ -348,29 +364,29 @@ class SettingsRowsTvFocusTest {
 
         assertEquals(com.tmplayer.data.CoverSize.Normal, cover())
         press("Cover size", Key.DirectionRight)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        waitForCover(com.tmplayer.data.CoverSize.Large)
         // Right at the last value changes nothing, and the remote stays on the row.
         press("Cover size", Key.DirectionRight)
         assertEquals(com.tmplayer.data.CoverSize.Large, cover())
         waitFocused("Cover size")
         // Each step is waited for: the row steps from the value on screen, which follows the store a frame later.
         press("Cover size", Key.DirectionLeft)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        waitForCover(com.tmplayer.data.CoverSize.Normal)
         rule.waitForIdle()
         press("Cover size", Key.DirectionLeft)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+        waitForCover(com.tmplayer.data.CoverSize.Compact)
         rule.waitForIdle()
         press("Cover size", Key.DirectionLeft)
         assertEquals(com.tmplayer.data.CoverSize.Compact, cover())
         // OK takes the next value, and from the last goes round to the first.
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
+        waitForCover(com.tmplayer.data.CoverSize.Normal)
         rule.waitForIdle()
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        waitForCover(com.tmplayer.data.CoverSize.Large)
         rule.waitForIdle()
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+        waitForCover(com.tmplayer.data.CoverSize.Compact)
     }
 
     @Test
