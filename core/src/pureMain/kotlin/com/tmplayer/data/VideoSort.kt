@@ -76,6 +76,9 @@ object VideoSorting {
         progress: (MediaItem) -> Progress = { Progress.Untouched },
         locale: TmLocale = L.messages.locale,
         lastPlayed: (MediaItem) -> Long? = { null },
+        /** Changes only when the viewer explicitly refreshes, so Random reshuffles on refresh
+         * but stays steady across recompositions and pages arriving during ordinary scrolling. */
+        randomSeed: Long = 0L,
     ): List<ShelfEntry> {
         if (sort == VideoSort.Newest || entries.size < 2) return entries
         if (sort == VideoSort.Random) {
@@ -83,7 +86,7 @@ object VideoSorting {
             // return. Derive a stable pseudo-random rank from the video's Telegram identity.
             return entries
                 .map { entry -> randomIdentity(entry) to entry }
-                .sortedWith(compareBy<Pair<String, ShelfEntry>> { randomRank(it.first) }.thenBy { it.first })
+                .sortedWith(compareBy<Pair<String, ShelfEntry>> { randomRank(it.first, randomSeed) }.thenBy { it.first })
                 .map { it.second }
         }
         val indexed = entries.withIndex().toList()
@@ -125,9 +128,9 @@ object VideoSorting {
         items(entry).map { it.chatId.toString() + ":" + it.messageId.toString() }.sorted().joinToString("|")
 
     /** FNV-1a gives identities a well-distributed, repeatable order without changing on refresh. */
-    private fun randomRank(identity: String): Long {
+    private fun randomRank(identity: String, seed: Long): Long {
         var hash = -3750763034362895579L
-        for (byte in identity.toByteArray(Charsets.UTF_8)) {
+        for (byte in seed.toString().toByteArray(Charsets.UTF_8) + identity.toByteArray(Charsets.UTF_8)) {
             hash = (hash xor (byte.toLong() and 0xffL)) * 1099511628211L
         }
         return hash
