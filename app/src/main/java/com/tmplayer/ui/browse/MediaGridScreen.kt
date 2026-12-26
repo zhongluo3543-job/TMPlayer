@@ -3340,14 +3340,37 @@ internal fun MediaArt(
 private fun StandingOnDetails(standingOn: () -> MediaItem?, modifier: Modifier) {
     val item = standingOn() ?: return
     val caption = item.caption.trim()
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val scrollStep = with(LocalDensity.current) { 48.dp.roundToPx() }
     Column(
         modifier
             .widthIn(max = STRIP_MAX_WIDTH)
             .heightIn(max = 240.dp)
             .clip(RoundedCornerShape(Corner.Small))
             .background(Color.Black.copy(alpha = 0.88f))
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    androidx.compose.ui.input.key.Key.DirectionDown -> {
+                        if (scrollState.value >= scrollState.maxValue) false
+                        else {
+                            scope.launch { scrollState.animateScrollTo((scrollState.value + scrollStep).coerceAtMost(scrollState.maxValue)) }
+                            true
+                        }
+                    }
+                    androidx.compose.ui.input.key.Key.DirectionUp -> {
+                        if (scrollState.value <= 0) false
+                        else {
+                            scope.launch { scrollState.animateScrollTo((scrollState.value - scrollStep).coerceAtLeast(0)) }
+                            true
+                        }
+                    }
+                    else -> false
+                }
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(
