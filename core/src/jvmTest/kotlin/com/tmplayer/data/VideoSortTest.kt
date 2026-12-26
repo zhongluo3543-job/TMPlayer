@@ -121,6 +121,15 @@ class VideoSortTest {
     }
 
     @Test
+    fun `random gets a new order when the refresh seed changes`() {
+        val first = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH, randomSeed = 1L)
+        val refreshed = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH, randomSeed = 2L)
+        assertEquals(entries.size, first.size)
+        assertEquals(entries.size, refreshed.size)
+        assertFalse(first.map(::identity) == refreshed.map(::identity))
+    }
+
+    @Test
     fun `random keeps the relative order of existing entries when a page arrives`() {
         val before = VideoSorting.sort(entries, VideoSort.Random, locale = Locale.ENGLISH)
         val added = video("A newly loaded video.mkv", date = 1)
