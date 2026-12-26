@@ -264,12 +264,16 @@ object Updates {
         }
         _state.value = UpdateState.Downloading(release, null)
 
+        val target = File(dir, "TMPlayer-${release.version}.apk")
         val attempt = withContext(Dispatchers.IO) {
             runCatching {
                 dir.mkdirs()
-                // One file, overwritten: a half-finished download from last time is worthless.
-                dir.listFiles()?.forEach { it.delete() }
-                val target = File(dir, "TMPlayer-${release.version}.apk")
+                // Remove only updater-owned APKs. Do not wipe unrelated files if this directory
+                // is ever shared with another cache user.
+                dir.listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("TMPlayer-") && it.name.endsWith(".apk") && it != target }
+                    ?.forEach { it.delete() }
+                target.delete()
 
                 val connection = (URI(asset.url).toURL().openConnection() as HttpURLConnection).apply {
                     connectTimeout = UpdateFeed.CONNECT_TIMEOUT_MS
@@ -308,15 +312,22 @@ object Updates {
                 } finally {
                     connection.disconnect()
                 }
+                // The release feed carries the expected byte count. A truncated or substituted
+                // response must not reach PackageInstaller, even when an older feed has no hash.
+                if (asset.size > 0L && target.length() != asset.size) {
+                    throw UpdateFailure(UpdateWords.DAMAGED)
+                }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
                 if (asset.sha256 != null && !actual.equals(asset.sha256, ignoreCase = true)) {
-                    target.delete()
                     throw UpdateFailure(UpdateWords.DAMAGED)
                 }
                 target
             }
         }
-        attempt.exceptionOrNull()?.let { Logger.w(TAG, "Update download failed", it) }
+        attempt.exceptionOrNull()?.let {
+            withContext(Dispatchers.IO) { target.delete() }
+            Logger.w(TAG, "Update download failed", it)
+        }
         val file = attempt.getOrNull()
         if (file == null || file.length() == 0L) {
             _state.value = UpdateState.Failed(
