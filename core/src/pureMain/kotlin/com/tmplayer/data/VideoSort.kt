@@ -127,7 +127,7 @@ object VideoSorting {
     private fun randomIdentity(entry: ShelfEntry): String =
         items(entry).map { it.chatId.toString() + ":" + it.messageId.toString() }.sorted().joinToString("|")
 
-    /** FNV-1a gives identities a well-distributed, repeatable order without changing on refresh. */
+    /** FNV-1a ranks identities repeatably for one seed; a refresh supplies a new seed. */
     private fun randomRank(identity: String, seed: Long): Long {
         var hash = -3750763034362895579L
         for (byte in seed.toString().toByteArray(Charsets.UTF_8) + identity.toByteArray(Charsets.UTF_8)) {
