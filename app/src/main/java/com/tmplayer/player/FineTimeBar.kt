@@ -357,7 +357,7 @@ class FineTimeBar @JvmOverloads constructor(
 }
 
 /** Media3's DefaultTimeBar defaults, for a bar whose XML leaves one out. */
-private const val REMOTE_DRAG_HOLD_MS = 500L
+private const val REMOTE_DRAG_HOLD_MS = 1_000L
 private const val REMOTE_DRAG_FRAME_MS = 16L
 // Match the former 2%-per-150 ms rate, but move the physical thumb continuously in track pixels.
 private const val REMOTE_DRAG_TRAVERSE_MS = 7_500f
