@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +66,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -104,6 +106,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.key
@@ -1344,7 +1347,7 @@ fun MediaGridScreen(
                     )
                 }
 
-                StandingOnName(
+                StandingOnDetails(
                     { standingOn },
                     Modifier
                         .align(Alignment.BottomEnd)
@@ -3327,13 +3330,49 @@ internal fun MediaArt(
 }
 
 /**
- * The full name of the video the remote stands on, along the bottom of the grid. [standingOn] is
- * read here, in this scope alone, since it changes with every move of the remote.
+ * The full name and Telegram caption of the video the remote stands on.
+ *
+ * The panel stays out of the grid's layout. Its caption can be read in full by scrolling the
+ * panel with the remote, while the title keeps its marquee for names wider than the panel.
+ * [standingOn] is read here alone, so moving focus does not recompose the grid.
  */
 @Composable
-private fun StandingOnName(standingOn: () -> MediaItem?, modifier: Modifier) {
+private fun StandingOnDetails(standingOn: () -> MediaItem?, modifier: Modifier) {
     val item = standingOn() ?: return
-    FullName(name = item.title, modifier = modifier)
+    val caption = item.caption.trim()
+    Column(
+        modifier
+            .widthIn(max = STRIP_MAX_WIDTH)
+            .heightIn(max = 240.dp)
+            .clip(RoundedCornerShape(Corner.Small))
+            .background(Color.Black.copy(alpha = 0.88f))
+            .verticalScroll(rememberScrollState())
+            .focusable()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(
+            item.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = Tone.text,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.basicMarquee(
+                iterations = Int.MAX_VALUE,
+                initialDelayMillis = 1_500,
+                repeatDelayMillis = 1_500,
+                velocity = 32.dp,
+            ),
+        )
+        if (caption.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                caption,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Tone.text,
+                softWrap = true,
+            )
+        }
+    }
 }
 
 /**
