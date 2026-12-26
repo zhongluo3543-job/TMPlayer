@@ -598,7 +598,13 @@ fun MediaGridScreen(
         }
     }
 
+    // Random order gets a new seed only on an explicit refresh, not on recomposition or
+    // ordinary pagination. Other sort orders ignore this value.
+    var randomSortSeed by remember(chatId) { mutableStateOf(kotlin.random.Random.nextLong()) }
     val refresh = {
+        if (sort == com.tmplayer.data.VideoSort.Random) {
+            randomSortSeed = kotlin.random.Random.nextLong()
+        }
         viewModel.load()
         if (offline) onOfflineAction(s.gridOfflineRefresh)
     }
@@ -762,14 +768,14 @@ fun MediaGridScreen(
             // out from those same videos then is used for the first frame, rather than a frame or
             // two of skeleton while it is worked out again.
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp)
+            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp, randomSortSeed)
             val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, shelfInputs) }
-            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp) {
+            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp, randomSortSeed) {
                 value = withContext(Dispatchers.Default) {
                     // Each tile's online question read here, off the main thread, where the tiles
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
+                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, randomSeed = randomSortSeed, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
                 }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
@@ -3603,6 +3609,8 @@ internal fun arrangeShelf(
     nowSec: Long = System.currentTimeMillis() / 1000,
     /** When each video was last watched, keyed like [watchProgress], for Last played. */
     touchTimes: Map<String, Long> = emptyMap(),
+    /** Seed for Random; changed only by explicit refresh, stable while pages arrive. */
+    randomSeed: Long = 0L,
     /** Debug builds only: the "No poster only" screen ([com.tmplayer.ui.browse.DebugGridTools.screener]), after the filters. */
     extraScreen: ((List<ShelfEntry>) -> List<ShelfEntry>)? = null,
 ): Shelved {
@@ -3628,6 +3636,7 @@ internal fun arrangeShelf(
         sort,
         progress = progressOf,
         lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] },
+        randomSeed = randomSeed,
     )
     val faceted = com.tmplayer.data.VideoFaceting.screen(com.tmplayer.data.VideoFiltering.filter(led, filter, progressOf), facets, nowSec)
     val shown = extraScreen?.invoke(faceted.shown) ?: faceted.shown
